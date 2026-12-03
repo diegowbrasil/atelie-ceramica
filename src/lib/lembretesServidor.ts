@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  MODELOS, PAYLOAD_BOTAO, DIA_NOME, renderizarModelo, limparParametro, primeiroNome, diaDaSemana, somarDias, telefoneParaWhatsApp, type TipoLembrete,
+  MODELOS, PAYLOAD_BOTAO, DIA_NOME, horaEnvioAula, HORA_LEMBRETE_OFICINA, renderizarModelo, limparParametro, primeiroNome, diaDaSemana, somarDias, telefoneParaWhatsApp, type TipoLembrete,
 } from "@/lib/lembretes";
 import type { LembretesModo } from "@/types/database";
 
@@ -25,6 +25,10 @@ export interface LembretePlanejado {
   texto: string;
   /** null = vai receber. */
   motivoSemEnvio: string | null;
+  /** "HH:MM" a partir de quando sai, no dia do envio. */
+  enviarAs: string;
+  /** "HH:MM" depois do qual não adianta mais mandar (início da aula); null = sem limite no dia. */
+  prazo: string | null;
 }
 
 interface MatriculaDoDia {
@@ -111,6 +115,7 @@ export async function planejarLembretes(dataISO: string): Promise<LembretePlanej
         lembretes.push({
           tipo: "aula", referenciaId: t.id, dataReferencia: dataISO, alunoId: m.aluno_id, nome, telefone, titulo: t.nome,
           parametros, texto: renderizarModelo("aula", parametros), motivoSemEnvio,
+          enviarAs: horaEnvioAula(t.hora_inicio), prazo: t.hora_inicio.slice(0, 5),
         });
       }
     }
@@ -130,6 +135,7 @@ export async function planejarLembretes(dataISO: string): Promise<LembretePlanej
       lembretes.push({
         tipo: "oficina", referenciaId: o.id, dataReferencia: amanha, alunoId: p.aluno_id, nome: p.nome, telefone, titulo: o.nome,
         parametros, texto: renderizarModelo("oficina", parametros), motivoSemEnvio,
+        enviarAs: HORA_LEMBRETE_OFICINA, prazo: null,
       });
     }
   }
@@ -149,7 +155,10 @@ async function postarMensagemWhatsApp(mensagem: Record<string, unknown>): Promis
   if (!token || !numeroId) return { ok: false, erro: "A conta do WhatsApp (Meta) ainda não foi configurada." };
 
   try {
-    const resposta = await fetch(`https://graph.facebook.com/${VERSAO_API_META}/${numeroId}/messages`, {
+    // WHATSAPP_API_BASE só existe pra teste local (um servidor falso que
+    // mostra o que seria enviado); em produção é sempre a Meta.
+    const base = process.env.WHATSAPP_API_BASE ?? "https://graph.facebook.com";
+    const resposta = await fetch(`${base}/${VERSAO_API_META}/${numeroId}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", ...mensagem }),
@@ -188,6 +197,11 @@ export function enviarTextoWhatsApp(para: string, texto: string): Promise<Result
   return postarMensagemWhatsApp({ to: para, type: "text", text: { body: texto } });
 }
 
+/** Mensagem interativa (menu de lista) — mesma regra das 24h do texto livre. */
+export function enviarInterativoWhatsApp(para: string, mensagem: Record<string, unknown>): Promise<ResultadoEnvio> {
+  return postarMensagemWhatsApp({ to: para, ...mensagem });
+}
+
 export interface ResumoExecucao {
   dataISO: string;
   modo: LembretesModo;
@@ -197,7 +211,12 @@ export interface ResumoExecucao {
   erros: { nome: string; erro: string }[];
 }
 
-export async function executarLembretesDoDia(dataISO: string): Promise<ResumoExecucao> {
+/** Roda de hora em hora (2026-12-03 — antes era 1x às 8h). Manda só o que
+ *  já chegou na hora (`enviarAs`) e ainda não passou do prazo (aula já
+ *  começou = tarde demais); a reserva em `lembretes_enviados` garante que
+ *  cada pessoa recebe uma vez só, por mais que rode. `agora` = "HH:MM" no
+ *  fuso do ateliê. */
+export async function executarLembretesDoDia(dataISO: string, agora: string): Promise<ResumoExecucao> {
   const admin = createAdminClient();
   const { data: config, error } = await admin.from("lembretes_config").select("modo, numero_teste").eq("id", 1).maybeSingle();
   if (error) throw new Error(`Falha ao ler a configuração dos lembretes: ${error.message}`);
@@ -209,10 +228,16 @@ export async function executarLembretesDoDia(dataISO: string): Promise<ResumoExe
   // erro — e não seria mais tentado nesse dia.
   if (!whatsappConfigurado()) throw new Error("A conta do WhatsApp (Meta) ainda não foi configurada.");
 
-  const enviaveis = (await planejarLembretes(dataISO)).filter((l): l is LembretePlanejado & { telefone: string } => !!l.telefone && !l.motivoSemEnvio);
+  const enviaveis = (await planejarLembretes(dataISO)).filter(
+    (l): l is LembretePlanejado & { telefone: string } => !!l.telefone && !l.motivoSemEnvio && l.enviarAs <= agora && (!l.prazo || agora < l.prazo)
+  );
   resumo.planejados = enviaveis.length;
 
   if (modo === "teste") {
+    // Teste não fica registrado (não tem como impedir repetição), então só
+    // manda na rodada das 8h00 (o agendador roda a cada 30 min) — senão o
+    // número de teste receberia várias vezes por dia.
+    if (agora < "08:00" || agora >= "08:30") return resumo;
     const destino = telefoneParaWhatsApp(config?.numero_teste);
     if (!destino) throw new Error("Modo teste ligado sem um número de teste válido.");
     for (const l of enviaveis.slice(0, LIMITE_MODO_TESTE)) {

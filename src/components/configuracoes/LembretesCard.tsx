@@ -238,7 +238,7 @@ export function LembretesCard({ painel }: { painel: PainelLembretes }) {
                       <li key={`${l.tipo}-${l.referenciaId}-${l.alunoId ?? l.nome}-${i}`} className="flex items-start justify-between gap-3 p-2.5 text-sm">
                         <div className="min-w-0">
                           <p className="truncate font-medium text-ink">{l.nome}</p>
-                          <p className="truncate text-xs text-ink-soft">{l.titulo}</p>
+                          <p className="truncate text-xs text-ink-soft">{l.titulo} · sai às {l.enviarAs}</p>
                         </div>
                         {l.motivoSemEnvio ? (
                           <span className="shrink-0 text-right text-xs text-ink-soft">Não recebe: {l.motivoSemEnvio}</span>

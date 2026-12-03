@@ -50,6 +50,24 @@ const DIAS_POR_INDICE: DiaSemana[] = ["dom", "seg", "ter", "qua", "qui", "sex", 
 
 /** Hoje (YYYY-MM-DD) no fuso do ateliê — o servidor da Vercel roda em UTC,
  *  e a partir das 21h de Brasília o UTC já virou o dia seguinte. */
+/** "HH:MM" agora, no fuso do ateliê. */
+export function horaNoAtelie(agora: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(agora);
+}
+
+/** Quando sai o lembrete (2026-12-03, pedido do Diego): aula 3h antes do
+ *  início, nunca antes das 7h; oficina na véspera às 10h. */
+export const HORAS_ANTES_DA_AULA = 3;
+export const HORA_MINIMA_LEMBRETE = "07:00";
+export const HORA_LEMBRETE_OFICINA = "10:00";
+
+export function horaEnvioAula(horaInicio: string): string {
+  const [h, m] = horaInicio.slice(0, 5).split(":").map(Number);
+  const total = Math.max(h * 60 + m - HORAS_ANTES_DA_AULA * 60, 0);
+  const hhmm = `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  return hhmm < HORA_MINIMA_LEMBRETE ? HORA_MINIMA_LEMBRETE : hhmm;
+}
+
 export function hojeNoAtelie(agora: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(agora);
 }

@@ -3508,3 +3508,9 @@ Achados no caminho:
 - Dúvidas/menu automático não precisam de modelo aprovado: resposta a quem escreveu primeiro é livre por 24h.
 
 Falta (Diego): SQL das colunas `resposta`/`respondido_em` (fim do schema.sql); cartão na Meta; aprovar os 2 modelos com os textos novos; token permanente + IDs + segredos na Vercel; webhook na Meta.
+
+**Mesmo dia — menu automático + horário por aula:**
+- **Menu de dúvidas** (`src/lib/whatsappMenu.ts`): quem escreve pro número de avisos recebe uma lista interativa "Ver opções" (horários e vagas das turmas, próximas oficinas, preços e Pix, renovar pacote com a situação do próprio aluno, endereço com link do mapa, falar com a Hanna). Respostas com dado real do banco e da configuração. Menu no máximo 1x a cada 30 min por pessoa, salvo se escrever "menu"/"oi"; texto livre continua não lido pra Hanna ver; escolha do menu conta como lida. Sem modelo aprovado (resposta a quem escreveu primeiro, grátis por 24h). Endereço: Av. Nossa Sra. de Fátima, Quadra 6 - Jardim America, Bauru - SP, 17017-337.
+- **Horário por aula** (Diego: "3h a cada aula"): `horaEnvioAula` = início − 3h, nunca antes das 7h; oficina na véspera às 10h. `executarLembretesDoDia(data, agora)` manda só o que já chegou na hora e ainda não passou do início da aula. Agendador novo: pg_cron + pg_net no Supabase a cada 30 min (SQL "AGENDADOR DOS LEMBRETES" no fim do schema.sql, com o CRON_SECRET colado) — também mantém o projeto grátis acordado. Modo teste só manda na rodada das 8h00. O cron diário da Vercel fica como reserva.
+- Textos dos modelos refeitos em tom de "aviso de compromisso" porque a Meta classificou a versão simpática como Marketing.
+- Testado local com uma "Meta falsa" (`WHATSAPP_API_BASE` aponta pra um servidor local que só registra o que seria enviado) + POSTs assinados.

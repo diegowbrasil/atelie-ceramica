@@ -687,3 +687,25 @@ create policy "atelie_config_admin_write" on atelie_config for all
 -- dia — sem mexer no pacote (presença continua sendo a Hanna quem marca).
 alter table lembretes_enviados add column resposta text check (resposta in ('vou', 'nao_vou'));
 alter table lembretes_enviados add column respondido_em timestamptz;
+
+-- ---------------------------------------------------------
+-- AGENDADOR DOS LEMBRETES (2026-12-03)
+-- ---------------------------------------------------------
+-- Pedido do Diego: cada aula recebe o lembrete 3h antes (nunca antes das
+-- 7h); oficina na véspera às 10h. O cron grátis da Vercel só roda 1x por
+-- dia, então o agendador fica aqui no Supabase (pg_cron + pg_net), a cada
+-- 30 min. Cada chamada só manda o que já chegou na hora, e cada pessoa
+-- recebe uma vez só (reserva em lembretes_enviados). De brinde, o acesso
+-- constante impede o projeto grátis de pausar por falta de uso.
+-- Trocar COLE_AQUI_O_CRON_SECRET pelo mesmo valor de CRON_SECRET da Vercel.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.schedule(
+  'lembretes-whatsapp',
+  '0,30 * * * *',
+  $$ select net.http_get(
+       url := 'https://app.mtcst.com/api/cron/lembretes',
+       headers := jsonb_build_object('Authorization', 'Bearer COLE_AQUI_O_CRON_SECRET'),
+       timeout_milliseconds := 60000
+     ); $$
+);

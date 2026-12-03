@@ -1,13 +1,17 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { enviarTextoWhatsApp } from "@/lib/lembretesServidor";
+import { enviarTextoWhatsApp, enviarInterativoWhatsApp } from "@/lib/lembretesServidor";
+import { mensagemMenu, respostaMenu, ehIdMenu } from "@/lib/whatsappMenu";
 import { telefoneParaWhatsApp, primeiroNome, PAYLOAD_BOTAO, MODELOS } from "@/lib/lembretes";
 
 // Só pra código de servidor (usa service_role). Processa o que a Meta
 // manda pro webhook: respostas dos alunos (guarda + responde
 // automaticamente) e avisos de lembrete NÃO entregue.
 
-const RESPOSTA_AUTOMATICA =
-  "Oi! Este número só envia lembretes automáticos do ateliê e não lê as respostas. Pra falar com a Hanna, chama no WhatsApp: (14) 99725-7052.";
+// Quem escreve recebe o menu (whatsappMenu.ts) no máximo uma vez a cada
+// 30 min — senão cada mensagem de uma conversa ganharia um menu novo. Dá
+// pra pedir de novo a qualquer hora escrevendo "menu" ou "oi".
+const INTERVALO_MENU_MS = 30 * 60 * 1000;
+const PEDE_MENU = /^\s*(menu|oi+|ol[aá]|op[cç][oõ]es|bom dia|boa tarde|boa noite)(\s|[!?.,]|$)/i;
 
 interface MensagemRecebida {
   from: string;
@@ -16,6 +20,7 @@ interface MensagemRecebida {
   type: string;
   text?: { body?: string };
   button?: { text?: string; payload?: string };
+  interactive?: { type?: string; list_reply?: { id?: string; title?: string } };
   /** Em resposta a uma mensagem nossa: id dela (o lembrete). */
   context?: { id?: string };
   reaction?: { emoji?: string };
@@ -128,7 +133,7 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
             telefone: m.from,
             nome_whatsapp: v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null,
             aluno_id: alunoPorTelefone.get(chaveTelefone(m.from)) ?? null,
-            texto: m.text?.body ?? m.button?.text ?? m.reaction?.emoji ?? null,
+            texto: m.text?.body ?? m.button?.text ?? m.interactive?.list_reply?.title ?? m.reaction?.emoji ?? null,
             tipo: m.type,
             recebida_em: m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : new Date().toISOString(),
           },
@@ -150,18 +155,30 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
         continue;
       }
 
-      // Uma resposta automática por pessoa a cada 24h — senão quem manda 5
-      // mensagens seguidas recebe 5 vezes o mesmo aviso.
-      const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const alunoId = alunoPorTelefone.get(chaveTelefone(m.from)) ?? null;
+
+      // Escolheu uma opção do menu: responde com a informação e conta como
+      // lida (não é pergunta pra Hanna responder).
+      const opcao = m.interactive?.list_reply?.id;
+      if (m.type === "interactive" && ehIdMenu(opcao)) {
+        await enviarTextoWhatsApp(m.from, await respostaMenu(opcao, alunoId));
+        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true }).eq("id", inserida[0].id);
+        continue;
+      }
+
+      // Qualquer outra mensagem: manda o menu, salvo se já mandou há pouco.
+      // A mensagem continua como não lida — pode ser uma dúvida de verdade,
+      // e a Hanna vê em Configurações.
+      const desde = new Date(Date.now() - INTERVALO_MENU_MS).toISOString();
       const { count } = await admin
         .from("whatsapp_respostas")
         .select("id", { count: "exact", head: true })
         .eq("telefone", m.from)
         .eq("resposta_automatica_enviada", true)
         .gte("recebida_em", desde);
-      if ((count ?? 0) > 0) continue;
+      if ((count ?? 0) > 0 && !PEDE_MENU.test(m.text?.body ?? "")) continue;
 
-      const envio = await enviarTextoWhatsApp(m.from, RESPOSTA_AUTOMATICA);
+      const envio = await enviarInterativoWhatsApp(m.from, mensagemMenu());
       if (envio.ok) await admin.from("whatsapp_respostas").update({ resposta_automatica_enviada: true }).eq("id", inserida[0].id);
     }
   }
