@@ -17,3 +17,6 @@ public/workbox-*.js
 .claude/skills/
 .claude/agents/
 .claude/settings.local.json
+
+# Senhas geradas pra Vercel (nunca commitar)
+chaves-para-vercel.txt
