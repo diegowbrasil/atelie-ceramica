@@ -27,6 +27,9 @@ export interface ParticipanteReal {
   /** Só de quem foi cadastrado à mão pelo admin (quem se inscreveu pelo
    *  app usa o telefone do próprio cadastro de aluno). */
   telefone?: string | null;
+  /** Telefone pra contato: o do participante ou, se ele se inscreveu pelo
+   *  app, o do cadastro de aluno. Só leitura (botão "Enviar lembrete"). */
+  telefoneContato?: string | null;
   /** false = auto-inscrição do aluno ainda aguardando aprovação do admin
    *  (Pix nem apareceu pra ele ainda) — ver inscreverEmOficina/
    *  confirmarParticipante. Participante cadastrado pelo admin direto
@@ -75,6 +78,7 @@ async function montarOficinaReal(row: {
     pagamento: "pendente" | "pago" | "isento";
     confirmado: boolean;
     criado_em: string;
+    profiles: { telefone: string | null } | null;
   }[];
 }): Promise<OficinaReal> {
   const ocupadas = [...row.oficina_participantes]
@@ -83,6 +87,7 @@ async function montarOficinaReal(row: {
       numero: i + 1,
       nome: p.nome,
       telefone: p.telefone,
+      telefoneContato: p.telefone ?? p.profiles?.telefone ?? null,
       tipo: p.tipo,
       duplaCom: p.dupla_com,
       pagamento: p.pagamento === "isento" ? "pago" : p.pagamento,
@@ -115,7 +120,7 @@ export async function getOficinasReal(): Promise<OficinaReal[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("oficinas")
-    .select("*, oficina_participantes(id, nome, telefone, tipo, dupla_com, pagamento, confirmado, criado_em)")
+    .select("*, oficina_participantes(id, nome, telefone, tipo, dupla_com, pagamento, confirmado, criado_em, profiles(telefone))")
     .order("data", { ascending: true })
     .overrideTypes<Parameters<typeof montarOficinaReal>[0][], { merge: false }>();
   if (error) throw new Error(`Falha ao buscar oficinas: ${error.message}`);
@@ -126,7 +131,7 @@ export async function getOficinaReal(id: string): Promise<OficinaReal | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("oficinas")
-    .select("*, oficina_participantes(id, nome, telefone, tipo, dupla_com, pagamento, confirmado, criado_em)")
+    .select("*, oficina_participantes(id, nome, telefone, tipo, dupla_com, pagamento, confirmado, criado_em, profiles(telefone))")
     .eq("id", id)
     .maybeSingle()
     .overrideTypes<Parameters<typeof montarOficinaReal>[0] | null, { merge: false }>();

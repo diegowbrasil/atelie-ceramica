@@ -31,3 +31,26 @@ export function precoDe(tipo: TipoRenovacao, config: ConfigAtelie): number {
 export function formatarReais(valor: number): string {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: Number.isInteger(valor) ? 0 : 2 });
 }
+
+/** O que o ateliê vende de fato (2026-12-03): pacote de 4 aulas ou aula
+ *  avulsa (1). Os seletores mostravam 4/8/12, que nunca existiram. */
+export const OPCOES_PACOTE: { total: number; rotulo: string }[] = [
+  { total: 4, rotulo: "4 aulas" },
+  { total: 1, rotulo: "Avulsa" },
+];
+
+/** Opções do seletor; um total antigo fora da lista (ex: 8) continua
+ *  aparecendo pra não sumir da tela de quem já tem. */
+export function opcoesPacoteCom(totalAtual?: number) {
+  return totalAtual && !OPCOES_PACOTE.some((o) => o.total === totalAtual) ? [...OPCOES_PACOTE, { total: totalAtual, rotulo: `${totalAtual} aulas` }] : OPCOES_PACOTE;
+}
+
+export function descricaoPacote(total: number) {
+  return total === 1 ? "Aula avulsa" : `Pacote ${total} aulas`;
+}
+
+/** Preço de uma cobrança nova pelo tamanho do pacote — null quando não
+ *  há preço configurado pra esse tamanho. */
+export function precoPorTotal(total: number, config: ConfigAtelie): number | null {
+  return total === 4 ? config.precoPacote : total === 1 ? config.precoAvulsa : null;
+}

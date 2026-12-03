@@ -24,6 +24,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { getConfigAtelie } from "@/lib/configAtelie";
+import { descricaoPacote, precoPorTotal } from "@/lib/pacotes";
 import type { StatusPacote, StatusAula, Vaga } from "@/lib/vagasPorTurma";
 import type { DiaSemana } from "@/types/database";
 
@@ -40,6 +42,28 @@ function dataDestaSemana(diaId: string): string {
   const data = new Date(hoje);
   data.setDate(hoje.getDate() + offset);
   return data.toISOString().slice(0, 10);
+}
+
+/** Aula de uma semana anterior (2026-12-03, pedido do Diego): a Hanna às
+ *  vezes marca a presença só na semana seguinte, e antes disso a data
+ *  gravada era sempre a desta semana — errada no resumo do pacote, que
+ *  lista os dias em que a pessoa veio. Aceita só o mesmo dia da semana da
+ *  turma, até 9 semanas atrás e nunca depois desta semana; qualquer outra
+ *  coisa cai na aula desta semana. */
+function dataAulaValida(diaId: string, data?: string | null): string {
+  const destaSemana = dataDestaSemana(diaId);
+  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return destaSemana;
+  const d = new Date(`${data}T12:00:00`);
+  if (Number.isNaN(d.getTime()) || ORDEM_DIAS[d.getDay()] !== diaId) return destaSemana;
+  const limite = new Date(`${destaSemana}T12:00:00`);
+  limite.setDate(limite.getDate() - 63);
+  if (data > destaSemana || data < limite.toISOString().slice(0, 10)) return destaSemana;
+  return data;
+}
+
+/** Pro Server Component da turma saber qual aula está sendo mostrada. */
+export async function resolverDataAula(diaId: string, data?: string | null): Promise<string> {
+  return dataAulaValida(diaId, data);
 }
 
 /** As 4 URLs da UI (`/turmas/ter-1830` etc.) são slugs fixos, mas
@@ -96,9 +120,9 @@ export interface VagaReal extends Vaga {
 
 /** Lê o roster real de uma turma. Chamável direto de um Server Component
  *  (`await getRosterTurma(turmaId)`). */
-export async function getRosterTurma(turmaId: string, diaId: string, capacidade: number): Promise<VagaReal[]> {
+export async function getRosterTurma(turmaId: string, diaId: string, capacidade: number, data?: string | null): Promise<VagaReal[]> {
   const supabase = await createClient();
-  const dataAula = dataDestaSemana(diaId);
+  const dataAula = dataAulaValida(diaId, data);
 
   // 2 ondas em paralelo em vez de 4 round-trips sequenciais (achado no
   // pente-fino de performance, 2026-09-25): matriculas/aula não dependem
@@ -197,12 +221,15 @@ export async function matricularAlunoExistente(alunoId: string, turmaId: string,
   // Cobrança do pacote novo, pendente até o admin marcar como pago em
   // Pagamentos (ver src/lib/actions/pagamentos.ts) — sem isso, o aluno
   // nunca apareceria lá até alguém criar o registro na mão.
+  // Preço de Configurações (2026-12-03) — antes a cobrança nascia sem
+  // valor e a mensagem de cobrança saía sem quanto pagar.
+  const config = await getConfigAtelie();
   const { error: pagamentoError } = await supabase.from("pagamentos").insert({
     aluno_id: alunoId,
     turma_id: turmaId,
-    tipo: "pacote",
-    descricao: `Pacote ${total} aulas`,
-    valor: null,
+    tipo: total === 1 ? "avulsa" : "pacote",
+    descricao: descricaoPacote(total),
+    valor: precoPorTotal(total, config),
     status: "pendente",
   });
   if (pagamentoError) throw new Error(`Falha ao criar cobrança: ${pagamentoError.message}`);
@@ -239,9 +266,9 @@ export async function cadastrarAluno(turmaId: string, dados: { nome: string; tot
  *  (aula_id, aluno_id), então "desfazer" é só marcar como pendente nesta
  *  mesma linha, não apaga histórico de semanas anteriores (essas já são
  *  outras linhas de `aulas`, com outra `data`). */
-export async function toggleStatusAula(turmaId: string, diaId: string, alunoId: string) {
+export async function toggleStatusAula(turmaId: string, diaId: string, alunoId: string, data?: string | null) {
   const supabase = await createClient();
-  const dataAula = dataDestaSemana(diaId);
+  const dataAula = dataAulaValida(diaId, data);
 
   const { data: aula, error: aulaError } = await supabase
     .from("aulas")
@@ -264,9 +291,9 @@ export async function toggleStatusAula(turmaId: string, diaId: string, alunoId: 
 /** Marca presença de verdade (fecha o anel do pacote) — reversível:
  *  clicar de novo desfaz e decrementa o pacote (pedido explícito do
  *  Diego, CLAUDE.md §5, "não remover essa reversibilidade"). */
-export async function marcarPresenca(turmaId: string, diaId: string, alunoId: string, pacoteId: string) {
+export async function marcarPresenca(turmaId: string, diaId: string, alunoId: string, pacoteId: string, data?: string | null) {
   const supabase = await createClient();
-  const dataAula = dataDestaSemana(diaId);
+  const dataAula = dataAulaValida(diaId, data);
 
   const { data: aula, error: aulaError } = await supabase
     .from("aulas")

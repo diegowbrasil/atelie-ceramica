@@ -3485,3 +3485,17 @@ Falta (lado do Diego): rodar o SQL da tabela `whatsapp_respostas`; na Vercel, `W
 Falta (lado do Diego): rodar o SQL de `atelie_config` (fim do schema.sql) e cadastrar a chave Pix de verdade em Configurações.
 
 **Mesmo dia — resumo de "pacote fechou"**: quando a Hanna marca a presença que fecha o pacote (Turmas), abre sozinho um modal com a mensagem pronta (também tem "Mandar resumo" na página do aluno): datas reais das presenças do pacote, pago/pendente, e — pedido do Diego — Pix + preços pra pessoa renovar respondendo no WhatsApp, sem abrir o app. Vai pelo WhatsApp da própria Hanna (wa.me); pode virar automático quando o número da Meta estiver pronto (precisaria de um 3º modelo aprovado). Não existe ligação presença → pacote no schema: as últimas `aulas_usadas` presenças são as do pacote atual (`getResumoPacote`, actions/renovacao.ts). Aula dada antes de o app registrar presença não tem data — o Diego pediu pra NÃO aparecer "+1" na mensagem: o modal avisa em amarelo e o texto é editável pra ela completar. Testado local com aluno descartável (abre ao marcar a 4ª presença, não abre ao desmarcar), apagado depois.
+
+### 2026-12-03 — Revisão do app: correções
+
+Diego pediu "revise o app e o que poderia incrementar ou corrigir". Feito (testado local com aluno descartável, apagado depois):
+1. **Links do WhatsApp com telefone cru** — "Cobrar no WhatsApp" e "Enviar convite" usavam `(14) 99999-9999` direto no wa.me. Agora `linkWhatsApp()` (lib/whatsapp.ts) normaliza pra dígitos com 55.
+2. **"Enviar lembrete" da oficina não fazia nada** — abre `ModalLembreteOficina`: mensagem editável e um botão por participante confirmado (telefone do participante ou do cadastro de aluno, via `profiles(telefone)` no select), pelo WhatsApp da Hanna.
+3. **Cobranças novas sem valor** — `matricularAlunoExistente` e `editarAluno` usam o preço de Configurações (`precoPorTotal`) e descrição "Aula avulsa"/"Pacote 4 aulas".
+4. **Seletores de pacote 4/8/12** → "4 aulas" e "Avulsa" (`OPCOES_PACOTE`, lib/pacotes.ts), nas 4 telas; total antigo fora da lista continua aparecendo na edição do aluno.
+5. **Presença atrasada com data errada** — a turma ganhou "Aula de:" com as últimas 5 datas daquele dia (`?data=`), validado no servidor (`dataAulaValida`, actions/turmas.ts: mesmo dia da semana, até 9 semanas atrás, nunca futura). O resumo do pacote passa a ter as datas certas.
+6. **"Teste PWA"** tirado da turma de terça, da visita na segunda, da cobrança de R$ 150 e de uma solicitação pendente; login mantido.
+
+Achados no caminho:
+- **O Supabase tinha pausado** (plano grátis pausa sem uso; e o limite é 2 projetos grátis ativos por conta). Diego pausou outro projeto e reativou o do app (`vgpwyuqlwrzdizosqxwa`). Quando `CRON_SECRET` estiver na Vercel, o cron diário dos lembretes acessa o banco todo dia e evita nova pausa.
+- **Não existe admin de verdade no app** — só "Teste Admin" e "Teste Admin PWA". Diego vai criar a conta dele e a da Hanna em Configurações → Convidar admin; depois apagar os dois de teste.

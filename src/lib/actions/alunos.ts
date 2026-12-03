@@ -11,6 +11,8 @@
 // sozinha ao ligar Supabase de verdade (mesma previsão já registrada no
 // CLAUDE.md pra Fase 11).
 
+import { getConfigAtelie } from "@/lib/configAtelie";
+import { descricaoPacote, precoPorTotal } from "@/lib/pacotes";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailSinteticoDoTelefone } from "@/lib/telefone";
@@ -243,7 +245,15 @@ export async function editarAluno(
   if (dados.pago && pendente) {
     await supabase.from("pagamentos").update({ status: "pago", pago_em: new Date().toISOString() }).eq("id", pendente.id);
   } else if (!dados.pago && !pendente) {
-    await supabase.from("pagamentos").insert({ aluno_id: alunoId, turma_id: dados.turmaId, tipo: "pacote", descricao: `Pacote ${dados.total} aulas`, status: "pendente" });
+    const config = await getConfigAtelie();
+    await supabase.from("pagamentos").insert({
+      aluno_id: alunoId,
+      turma_id: dados.turmaId,
+      tipo: dados.total === 1 ? "avulsa" : "pacote",
+      descricao: descricaoPacote(dados.total),
+      valor: precoPorTotal(dados.total, config),
+      status: "pendente",
+    });
   }
 
   revalidatePath("/alunos");

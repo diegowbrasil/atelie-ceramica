@@ -8,7 +8,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { Toggle } from "@/components/ui/Toggle";
 import { TURMA_LABEL_COR, type CorIdentidade } from "@/lib/alunos";
-import { abrirWhatsAppCobranca } from "@/lib/whatsapp";
+import { abrirWhatsAppCobranca, linkWhatsApp } from "@/lib/whatsapp";
 import { editarAluno, excluirAluno, atualizarTelefoneAluno, type AlunoReal } from "@/lib/actions/alunos";
 import { gerarConvite } from "@/lib/actions/convite";
 import { renovarPacoteAluno } from "@/lib/actions/renovacao";
@@ -17,6 +17,7 @@ import { ModalRenovarPacote } from "@/components/ModalRenovarPacote";
 import { ModalResumoPacote } from "@/components/ModalResumoPacote";
 import { mensagemDeErro } from "@/lib/resultado";
 import { ChevronLeft, Phone, Pencil, Trash2, UserPlus, Copy, Check, RefreshCw, MessageCircle } from "lucide-react";
+import { opcoesPacoteCom } from "@/lib/pacotes";
 
 const COR_HEX: Record<CorIdentidade, string> = {
   sienna: "rgb(var(--sienna))", ardosia: "rgb(var(--ardosia))", musgo: "rgb(var(--musgo))", cafe: "rgb(var(--cafe))", ocre: "rgb(var(--ocre))",
@@ -123,7 +124,7 @@ export function AlunoDetalheClient({ alunoInicial, turmas }: Props) {
   function enviarConviteWhatsApp() {
     if (!linkConvite) return;
     const mensagem = `Oi ${aluno.nome.split(" ")[0]}! Agora você pode acompanhar suas aulas pelo app do ateliê. Cria sua senha aqui: ${linkConvite}`;
-    window.open(`https://wa.me/${aluno.tel || ""}?text=${encodeURIComponent(mensagem)}`, "_blank");
+    window.open(linkWhatsApp(aluno.tel, mensagem), "_blank");
   }
   async function excluir() {
     setPendente(true);
@@ -281,9 +282,9 @@ export function AlunoDetalheClient({ alunoInicial, turmas }: Props) {
             <div>
               <label className="mb-1 block text-xs font-medium text-ink-soft">Pacote</label>
               <div className="flex gap-2">
-                {[4, 8, 12].map((n) => (
+                {opcoesPacoteCom(aluno.total).map(({ total: n, rotulo }) => (
                   <button type="button" key={n} onClick={() => mudarTotalForm(n)} className={"flex-1 rounded-lg border px-3 py-2 text-sm font-medium " + (totalForm === n ? "border-ink bg-cream-soft text-ink" : "border-line text-ink-soft")}>
-                    {n} aulas
+                    {rotulo}
                   </button>
                 ))}
               </div>

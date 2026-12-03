@@ -3,6 +3,16 @@
 // "valor: R$ {valor}" só entra na mensagem quando valor não é null (a leva
 // de dados reais nunca informou valor, então isso saía "R$ null" antes).
 
+import { telefoneParaWhatsApp } from "@/lib/lembretes";
+
+/** Link wa.me com o telefone só em dígitos e com 55 — o wa.me não entende
+ *  "(14) 99999-9999" do jeito que está no cadastro (2026-12-03: os botões
+ *  "Cobrar"/"Convidar" usavam o telefone cru). Sem telefone válido, abre o
+ *  WhatsApp pra escolher o contato. */
+export function linkWhatsApp(telefone: string | null | undefined, texto: string) {
+  return `https://wa.me/${telefoneParaWhatsApp(telefone) ?? ""}?text=${encodeURIComponent(texto)}`;
+}
+
 // Chave Pix vem de Configurações (atelie_config, 2026-10-08) — a que
 // ficava fixa aqui era de exemplo, herdada do demo. Sem chave cadastrada,
 // a mensagem sai sem ela em vez de mandar uma chave errada.
@@ -12,7 +22,7 @@ export function mensagemCobranca(nome: string, valor: number | null, pixChave: s
 }
 
 export function abrirWhatsAppCobranca(telefone: string | null | undefined, nome: string, valor: number | null, pixChave: string | null) {
-  window.open(`https://wa.me/${telefone || ""}?text=${encodeURIComponent(mensagemCobranca(nome, valor, pixChave))}`, "_blank");
+  window.open(linkWhatsApp(telefone, mensagemCobranca(nome, valor, pixChave)), "_blank");
 }
 
 // Número real do ateliê (2026-09-29, informado pelo Diego: "+55 14

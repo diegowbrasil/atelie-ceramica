@@ -10,6 +10,7 @@ import { TURMA_LABEL_COR, TURMAS_ORDEM_LABELS, type CorIdentidade } from "@/lib/
 import { cadastrarAluno } from "@/lib/actions/turmas";
 import type { AlunoReal } from "@/lib/actions/alunos";
 import { Search, X, ChevronDown, GraduationCap } from "lucide-react";
+import { OPCOES_PACOTE } from "@/lib/pacotes";
 
 // Referência de comportamento: demo/AtelieDemo.jsx (Alunos/LinhaAluno).
 // Ligado aos dados reais (2026-09-24) — lista/busca/acordeão vêm do
@@ -216,9 +217,9 @@ function FormAluno({
       </select>
       <label className="mb-1 block text-xs font-medium text-ink-soft">Pacote</label>
       <div className="mb-4 flex gap-2">
-        {[4, 8, 12].map((n) => (
+        {OPCOES_PACOTE.map(({ total: n, rotulo }) => (
           <button type="button" key={n} onClick={() => setTotal(n)} className={"flex-1 rounded-lg border px-3 py-2 text-sm font-medium " + (total === n ? "border-ink bg-cream-soft text-ink" : "border-line text-ink-soft")}>
-            {n} aulas
+            {rotulo}
           </button>
         ))}
       </div>

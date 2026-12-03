@@ -9,6 +9,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { Avatar } from "@/components/ui/Avatar";
 import { corOficina, type CorIdentidade } from "@/lib/oficinas";
 import { ModalOficina, type DadosOficina } from "@/components/oficinas/ModalOficina";
+import { ModalLembreteOficina } from "@/components/oficinas/ModalLembreteOficina";
 import {
   cadastrarParticipante as cadastrarParticipanteReal,
   editarParticipante as editarParticipanteReal,
@@ -43,6 +44,7 @@ export function OficinaDetalheClient({ oficinaInicial }: { oficinaInicial: Ofici
   const [oficina, setOficina] = useState<OficinaReal>(oficinaInicial);
   const [modalNumero, setModalNumero] = useState<number | null>(null);
   const [modalEditar, setModalEditar] = useState(false);
+  const [modalLembrete, setModalLembrete] = useState(false);
   const [verComoAluno, setVerComoAluno] = useState(false);
   const [pendente, setPendente] = useState(false);
   const [erroEditar, setErroEditar] = useState<string | null>(null);
@@ -163,7 +165,7 @@ export function OficinaDetalheClient({ oficinaInicial }: { oficinaInicial: Ofici
           <button onClick={() => { setErroEditar(null); setModalEditar(true); }} className="flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-medium text-ink hover:bg-cream">
             Editar oficina
           </button>
-          <button className="flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover">Enviar lembrete</button>
+          <button onClick={() => setModalLembrete(true)} className="flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover">Enviar lembrete</button>
         </div>
       </div>
 
@@ -289,6 +291,8 @@ export function OficinaDetalheClient({ oficinaInicial }: { oficinaInicial: Ofici
       <div className="mt-4 flex items-center gap-2 rounded-xl bg-cream px-3 py-2.5 text-sm text-ink-soft">
         Os lembretes serão enviados via WhatsApp um dia antes da oficina.
       </div>
+
+      {modalLembrete && <ModalLembreteOficina oficina={oficina} onClose={() => setModalLembrete(false)} />}
 
       {modalNumero !== null && (
         <ModalCadastrarParticipante

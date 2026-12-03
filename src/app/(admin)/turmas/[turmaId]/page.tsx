@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getTurmaPorSlug, getRosterTurma } from "@/lib/actions/turmas";
+import { getTurmaPorSlug, getRosterTurma, resolverDataAula } from "@/lib/actions/turmas";
 import { TurmaDetalheClient } from "@/components/turmas/TurmaDetalheClient";
 import { TURMAS_DIAS, type DiaId } from "@/lib/turmasDias";
 
@@ -7,8 +7,14 @@ import { TURMAS_DIAS, type DiaId } from "@/lib/turmasDias";
 // slug→UUID (getTurmaPorSlug, ver comentário lá) antes de renderizar; a
 // interatividade (tabs, modais, mutações) mora em TurmaDetalheClient.
 // Referência de comportamento: demo/AtelieDemo.jsx (Turmas).
-export default async function TurmaPage({ params }: { params: Promise<{ turmaId: string }> }) {
-  const { turmaId } = await params;
+export default async function TurmaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ turmaId: string }>;
+  searchParams: Promise<{ data?: string }>;
+}) {
+  const [{ turmaId }, { data: dataPedida }] = await Promise.all([params, searchParams]);
   const diaValido = TURMAS_DIAS.find((d) => d.turmas.some((t) => t.id === turmaId) && d.disponivel) ?? TURMAS_DIAS.find((d) => d.id === "ter")!;
   const turmaInfo = diaValido.turmas.find((t) => t.id === turmaId) ?? diaValido.turmas[0];
 
@@ -31,20 +37,25 @@ export default async function TurmaPage({ params }: { params: Promise<{ turmaId:
     redirect("/dashboard");
   }
 
-  const vagas = await getRosterTurma(turmaReal.id, diaValido.id as DiaId, turmaReal.capacidade);
+  // `?data=` escolhe uma aula de semana anterior (marcar presença
+  // atrasada); sem ele, ou inválido, é a aula desta semana.
+  const [dataAula, dataDestaSemana] = await Promise.all([resolverDataAula(diaValido.id, dataPedida), resolverDataAula(diaValido.id)]);
+  const vagas = await getRosterTurma(turmaReal.id, diaValido.id as DiaId, turmaReal.capacidade, dataAula);
 
   return (
     <TurmaDetalheClient
       // `key` força remount ao trocar de turma/dia (navegação pra uma
       // rota irmã não desmonta o client component sozinho — sem isso o
       // `useState(vagasIniciais)` local ficaria preso no roster antigo).
-      key={turmaInfo.id}
+      key={`${turmaInfo.id}:${dataAula}`}
       slugAtual={turmaInfo.id}
       diaAtivo={diaValido.id as DiaId}
       turmaRealId={turmaReal.id}
       capacidade={turmaReal.capacidade}
       turmasReais={turmasReais}
       vagasIniciais={vagas}
+      dataAula={dataAula}
+      dataDestaSemana={dataDestaSemana}
     />
   );
 }

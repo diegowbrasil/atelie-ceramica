@@ -13,6 +13,7 @@ import { TURMAS_DIAS, corTurma, type CorIdentidade } from "@/lib/turmasDias";
 import { FundoArgilaParallax } from "@/components/ui/FundoArgilaParallax";
 import { ModalResumoPacote } from "@/components/ModalResumoPacote";
 import { cadastrarAluno, toggleStatusAula, marcarPresenca, moverAluno, type VagaReal } from "@/lib/actions/turmas";
+import { OPCOES_PACOTE } from "@/lib/pacotes";
 
 // Referência de comportamento: demo/AtelieDemo.jsx (Turmas). Ligado aos
 // dados reais (2026-09-24) — trocar de dia/turma agora navega pra outra
@@ -47,9 +48,25 @@ interface Props {
   capacidade: number;
   turmasReais: Record<string, string>; // slug -> uuid, todas as 4
   vagasIniciais: VagaReal[];
+  /** Aula mostrada (YYYY-MM-DD) — pode ser de uma semana anterior. */
+  dataAula: string;
+  dataDestaSemana: string;
 }
 
-export function TurmaDetalheClient({ slugAtual, diaAtivo, turmaRealId, capacidade, turmasReais, vagasIniciais }: Props) {
+function ddmm(iso: string) {
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}
+
+/** As últimas 5 aulas desse dia da semana, da mais recente pra trás. */
+function ultimasAulas(dataDestaSemana: string): string[] {
+  return Array.from({ length: 5 }, (_, i) => {
+    const d = new Date(`${dataDestaSemana}T12:00:00`);
+    d.setDate(d.getDate() - 7 * i);
+    return d.toISOString().slice(0, 10);
+  });
+}
+
+export function TurmaDetalheClient({ slugAtual, diaAtivo, turmaRealId, capacidade, turmasReais, vagasIniciais, dataAula, dataDestaSemana }: Props) {
   const router = useRouter();
   const [vagas, setVagas] = useState<VagaReal[]>(vagasIniciais);
   const [modalVaga, setModalVaga] = useState<number | null>(null);
@@ -76,7 +93,7 @@ export function TurmaDetalheClient({ slugAtual, diaAtivo, turmaRealId, capacidad
   async function handleToggleStatusAula(v: VagaReal) {
     if (!v.alunoId) return;
     setVagas((vs) => vs.map((x) => (x.numero === v.numero ? { ...x, statusAula: x.statusAula === "confirmado" ? "ausente" : "confirmado" } : x)));
-    await toggleStatusAula(turmaRealId, diaAtivo, v.alunoId);
+    await toggleStatusAula(turmaRealId, diaAtivo, v.alunoId, dataAula);
     router.refresh();
   }
   async function handleMarcarPresenca(v: VagaReal) {
@@ -88,7 +105,7 @@ export function TurmaDetalheClient({ slugAtual, diaAtivo, turmaRealId, capacidad
         return { ...x, presente: true, aula: Math.min(x.aula + 1, x.total) };
       })
     );
-    await marcarPresenca(turmaRealId, diaAtivo, v.alunoId, v.pacoteId);
+    await marcarPresenca(turmaRealId, diaAtivo, v.alunoId, v.pacoteId, dataAula);
     router.refresh();
     // Essa presença fechou o pacote: oferece mandar o resumo + Pix pra
     // renovar (2026-10-08). Desmarcar nunca abre.
@@ -149,7 +166,7 @@ export function TurmaDetalheClient({ slugAtual, diaAtivo, turmaRealId, capacidad
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-4 py-3">
             <div>
-              <div className="text-sm font-semibold text-ink">{turmaInfo.dia} · {turmaInfo.hora}</div>
+              <div className="text-sm font-semibold text-ink">{turmaInfo.dia} · {ddmm(dataAula)} · {turmaInfo.hora}</div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <Badge tone="success">{ocupadas}/{capacidade} alunos</Badge>
                 <span className={"inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium " + PILL_ATIVA[cor]}>
@@ -158,6 +175,29 @@ export function TurmaDetalheClient({ slugAtual, diaAtivo, turmaRealId, capacidad
               </div>
             </div>
           </div>
+
+          {/* Presença atrasada (2026-12-03): escolher a aula de uma semana
+              anterior grava a data certa — o resumo do pacote lista esses dias. */}
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-medium text-ink-soft">Aula de:</span>
+            {ultimasAulas(dataDestaSemana).map((d, i) => {
+              const ativa = d === dataAula;
+              return (
+                <Link
+                  key={d}
+                  href={i === 0 ? `/turmas/${slugAtual}` : `/turmas/${slugAtual}?data=${d}`}
+                  className={"rounded-full px-2.5 py-1 text-xs font-medium " + (ativa ? PILL_ATIVA[cor] : "border border-line bg-white text-ink-soft hover:text-ink")}
+                >
+                  {i === 0 ? `Esta semana · ${ddmm(d)}` : ddmm(d)}
+                </Link>
+              );
+            })}
+          </div>
+          {dataAula !== dataDestaSemana && (
+            <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Você está marcando a aula de {ddmm(dataAula)}, de uma semana anterior. As presenças vão com essa data.
+            </p>
+          )}
 
           <div className={"divide-y divide-line overflow-hidden rounded-2xl border-2 bg-white " + BORDA_CARD[cor]}>
             {vagas.map((v) =>
@@ -276,14 +316,14 @@ function ModalCadastrarAluno({
         />
         <label className="mb-1 block text-xs font-medium text-ink-soft">Pacote</label>
         <div className="mb-4 flex gap-2">
-          {[4, 8, 12].map((n) => (
+          {OPCOES_PACOTE.map(({ total: n, rotulo }) => (
             <button
               type="button"
               key={n}
               onClick={() => setTotal(n)}
               className={"flex-1 rounded-lg border px-3 py-2 text-sm font-medium " + (total === n ? "border-ink bg-cream-soft text-ink" : "border-line text-ink-soft")}
             >
-              {n} aulas
+              {rotulo}
             </button>
           ))}
         </div>
