@@ -20,3 +20,4 @@ public/workbox-*.js
 
 # Senhas geradas pra Vercel (nunca commitar)
 chaves-para-vercel.txt
+sql-agendador.txt
