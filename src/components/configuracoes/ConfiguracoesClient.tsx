@@ -10,6 +10,7 @@ import type { PainelLembretes } from "@/lib/actions/lembretes";
 import { mensagemDeErro } from "@/lib/resultado";
 import { LembretesCard } from "@/components/configuracoes/LembretesCard";
 import { PrecosPixCard } from "@/components/configuracoes/PrecosPixCard";
+import { TextosMenuCard } from "@/components/configuracoes/TextosMenuCard";
 import { Copy, Check, Trash2, ShieldPlus } from "lucide-react";
 
 // Primeira tela real de Configurações (era EmBreve) — pedido do Diego
@@ -105,6 +106,8 @@ export function ConfiguracoesClient({ adminsIniciais, lembretes }: { adminsInici
       </section>
 
       <PrecosPixCard />
+
+      <TextosMenuCard />
 
       <LembretesCard painel={lembretes} />
 

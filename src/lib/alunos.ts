@@ -5,6 +5,6 @@
 
 export type CorIdentidade = "sienna" | "ardosia" | "musgo" | "cafe" | "ocre";
 export const TURMA_LABEL_COR: Record<string, CorIdentidade> = {
-  "Segunda 09:30": "ocre", "Terça 18:30": "sienna", "Quarta 16:30": "ardosia", "Quinta 14:30": "musgo", "Quinta 18:30": "cafe",
+  "Segunda 09:30": "ocre", "Segunda 18:30": "ocre", "Terça 18:30": "sienna", "Quarta 16:30": "ardosia", "Quinta 14:30": "musgo", "Quinta 18:30": "cafe",
 };
 export const TURMAS_ORDEM_LABELS = Object.keys(TURMA_LABEL_COR);

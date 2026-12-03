@@ -121,7 +121,14 @@ export function PagamentosClient({ pagamentosIniciais }: Props) {
                     <div className="text-xs text-ink-soft">{p.tipo} · {p.data}</div>
                   </div>
                 </div>
-                <Badge tone={p.status === "pago" ? "success" : "warning"}>{p.status === "pago" ? "Pago" : "Pendente"}</Badge>
+                <div className="flex shrink-0 items-center gap-2">
+                  {p.comprovanteUrl && (
+                    <a href={p.comprovanteUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-accent hover:underline">
+                      Ver comprovante
+                    </a>
+                  )}
+                  <Badge tone={p.status === "pago" ? "success" : "warning"}>{p.status === "pago" ? "Pago" : "Pendente"}</Badge>
+                </div>
               </li>
             ))}
           </ul>

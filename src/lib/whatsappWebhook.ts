@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { enviarTextoWhatsApp, enviarInterativoWhatsApp } from "@/lib/lembretesServidor";
+import { enviarTextoWhatsApp, enviarInterativoWhatsApp, baixarMidiaWhatsApp } from "@/lib/lembretesServidor";
 import { mensagemMenu, respostaMenu, ehIdMenu } from "@/lib/whatsappMenu";
 import { telefoneParaWhatsApp, primeiroNome, PAYLOAD_BOTAO, MODELOS } from "@/lib/lembretes";
 
@@ -20,7 +20,9 @@ interface MensagemRecebida {
   type: string;
   text?: { body?: string };
   button?: { text?: string; payload?: string };
-  interactive?: { type?: string; list_reply?: { id?: string; title?: string } };
+  interactive?: { type?: string; list_reply?: { id?: string; title?: string }; button_reply?: { id?: string; title?: string } };
+  image?: { id?: string; mime_type?: string };
+  document?: { id?: string; mime_type?: string; filename?: string };
   /** Em resposta a uma mensagem nossa: id dela (o lembrete). */
   context?: { id?: string };
   reaction?: { emoji?: string };
@@ -47,6 +49,59 @@ export interface EventoWebhookWhatsApp {
 }
 
 const TEXTOS_NAO = new Set<string>([MODELOS.aula.botoes.nao, MODELOS.oficina.botoes.nao]);
+
+const CONFIRMACAO_PEDIDO =
+  "Anotado! ✍️ A Hanna vai ver seu pedido e te responde pelo WhatsApp dela, (14) 99725-7052. Se quiser mandar mais detalhes, é só continuar escrevendo aqui.";
+const JANELA_PEDIDO_MS = 3 * 3600 * 1000;
+
+const EXTENSAO: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
+
+/** Liga a foto ao pedido de pagamento aberto dessa pessoa (últimos 3 dias).
+ *  Devolve false se não tem pedido aberto — aí segue como mensagem comum. */
+async function receberComprovante(admin: ReturnType<typeof createAdminClient>, m: MensagemRecebida): Promise<boolean> {
+  const midia = m.image ?? m.document;
+  if (!midia?.id) return false;
+  const { data: pedidos, error } = await admin
+    .from("renovacoes_whatsapp")
+    .select("id, aluno_id")
+    .eq("telefone", m.from)
+    .eq("status", "aguardando_comprovante")
+    .gte("criado_em", new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString())
+    .order("criado_em", { ascending: false })
+    .limit(1);
+  if (error || !pedidos?.length) return false;
+  const pedido = pedidos[0];
+
+  const arquivo = await baixarMidiaWhatsApp(midia.id);
+  if (!arquivo.ok) {
+    await enviarTextoWhatsApp(m.from, "Não consegui abrir o comprovante. Pode mandar de novo, de preferência como foto?");
+    return true;
+  }
+  // Mesma pasta por aluno das policies do bucket `comprovantes`.
+  const caminho = `${pedido.aluno_id}/whatsapp-${Date.now()}.${EXTENSAO[arquivo.mime] ?? "bin"}`;
+  const { error: eUpload } = await admin.storage.from("comprovantes").upload(caminho, arquivo.bytes, { contentType: arquivo.mime });
+  if (eUpload) {
+    await enviarTextoWhatsApp(m.from, "Não consegui guardar o comprovante. Pode mandar de novo daqui a pouco?");
+    return true;
+  }
+  await admin.from("renovacoes_whatsapp").update({ status: "aguardando_conferencia", comprovante_path: caminho }).eq("id", pedido.id);
+  await enviarTextoWhatsApp(m.from, "Recebi o comprovante! 🙌 A Hanna vai conferir e eu te aviso aqui assim que ela confirmar.");
+  return true;
+}
+
+/** Quando a pessoa escolheu "Fazer um pedido" nas últimas 3h (ISO), ou null. */
+async function inicioDoPedido(admin: ReturnType<typeof createAdminClient>, telefone: string): Promise<string | null> {
+  const { data, error } = await admin
+    .from("whatsapp_respostas")
+    .select("recebida_em")
+    .eq("telefone", telefone)
+    .eq("assunto", "encomenda_inicio")
+    .gte("recebida_em", new Date(Date.now() - JANELA_PEDIDO_MS).toISOString())
+    .order("recebida_em", { ascending: false })
+    .limit(1);
+  if (error || !data?.length) return null;
+  return data[0].recebida_em;
+}
 
 /** Toque num botão do lembrete (2026-12-03): guarda a resposta no
  *  lembrete enviado e, se for "não vou" numa aula, marca a pessoa como
@@ -133,7 +188,7 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
             telefone: m.from,
             nome_whatsapp: v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null,
             aluno_id: alunoPorTelefone.get(chaveTelefone(m.from)) ?? null,
-            texto: m.text?.body ?? m.button?.text ?? m.interactive?.list_reply?.title ?? m.reaction?.emoji ?? null,
+            texto: m.text?.body ?? m.button?.text ?? m.interactive?.list_reply?.title ?? m.interactive?.button_reply?.title ?? m.reaction?.emoji ?? null,
             tipo: m.type,
             recebida_em: m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : new Date().toISOString(),
           },
@@ -159,10 +214,42 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
 
       // Escolheu uma opção do menu: responde com a informação e conta como
       // lida (não é pergunta pra Hanna responder).
-      const opcao = m.interactive?.list_reply?.id;
+      const opcao = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
       if (m.type === "interactive" && ehIdMenu(opcao)) {
-        await enviarTextoWhatsApp(m.from, await respostaMenu(opcao, alunoId));
+        const r = await respostaMenu(opcao, alunoId, m.from);
+        if (r.tipo === "lista") await enviarInterativoWhatsApp(m.from, r.mensagem);
+        else await enviarTextoWhatsApp(m.from, r.texto);
         await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true }).eq("id", inserida[0].id);
+        // Separado: `assunto` só existe depois do SQL de 2026-12-03.
+        if (r.tipo === "texto" && r.assunto) await admin.from("whatsapp_respostas").update({ assunto: r.assunto }).eq("id", inserida[0].id);
+        continue;
+      }
+
+      // Foto/PDF de comprovante de quem pediu pra pagar/renovar pelo menu:
+      // guarda no bucket e deixa pra Hanna conferir. Nada muda em pacote ou
+      // cobrança até ela confirmar no app.
+      if ((m.type === "image" || m.type === "document") && (await receberComprovante(admin, m))) {
+        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true }).eq("id", inserida[0].id);
+        continue;
+      }
+
+      // Escolheu "Fazer um pedido" há pouco: o que escrever agora é a
+      // descrição da peça. Fica não lida, marcada como pedido, sem menu no
+      // meio; uma confirmação só por pedido.
+      const pedidoDesde = await inicioDoPedido(admin, m.from);
+      if (pedidoDesde && !PEDE_MENU.test(m.text?.body ?? "")) {
+        await admin.from("whatsapp_respostas").update({ assunto: "encomenda" }).eq("id", inserida[0].id);
+        const { count: jaConfirmou } = await admin
+          .from("whatsapp_respostas")
+          .select("id", { count: "exact", head: true })
+          .eq("telefone", m.from)
+          .eq("assunto", "encomenda")
+          .eq("resposta_automatica_enviada", true)
+          .gte("recebida_em", pedidoDesde);
+        if ((jaConfirmou ?? 0) === 0) {
+          const envio = await enviarTextoWhatsApp(m.from, CONFIRMACAO_PEDIDO);
+          if (envio.ok) await admin.from("whatsapp_respostas").update({ resposta_automatica_enviada: true }).eq("id", inserida[0].id);
+        }
         continue;
       }
 

@@ -262,6 +262,22 @@ export interface WhatsappResposta {
   resposta_automatica_enviada: boolean;
   lida: boolean;
   recebida_em: string;
+  /** "encomenda_inicio" = escolheu "Fazer um pedido" no menu; "encomenda" =
+   *  mensagem que veio depois disso (descrição do pedido). */
+  assunto?: string | null;
+}
+
+export interface RenovacaoWhatsapp {
+  id: string;
+  aluno_id: string;
+  telefone: string;
+  tipo: "pacote" | "avulsa" | "pendente";
+  pagamento_id: string | null;
+  valor: number | null;
+  status: "aguardando_comprovante" | "aguardando_conferencia" | "confirmada" | "recusada" | "cancelada";
+  comprovante_path: string | null;
+  criado_em: string;
+  resolvido_em: string | null;
 }
 
 export interface AtelieConfig {
@@ -269,6 +285,12 @@ export interface AtelieConfig {
   pix_chave: string | null;
   preco_pacote: number;
   preco_avulsa: number;
+  // Textos do menu do WhatsApp (2026-12-03) — undefined antes do SQL.
+  turmas_como_funciona?: string | null;
+  turmas_o_que_levar?: string | null;
+  oficinas_como_funciona?: string | null;
+  oficinas_o_que_levar?: string | null;
+  encomendas_como_funciona?: string | null;
   atualizado_em: string;
 }
 
@@ -321,6 +343,7 @@ export interface Database {
       lembretes_config: { Row: Prettify<LembretesConfig>; Insert: Prettify<Partial<LembretesConfig>>; Update: Prettify<Partial<LembretesConfig>>; Relationships: [] };
       lembretes_enviados: { Row: Prettify<LembreteEnviado>; Insert: Prettify<Partial<LembreteEnviado>>; Update: Prettify<Partial<LembreteEnviado>>; Relationships: [] };
       whatsapp_respostas: { Row: Prettify<WhatsappResposta>; Insert: Prettify<Partial<WhatsappResposta>>; Update: Prettify<Partial<WhatsappResposta>>; Relationships: [] };
+      renovacoes_whatsapp: { Row: Prettify<RenovacaoWhatsapp>; Insert: Prettify<Partial<RenovacaoWhatsapp>>; Update: Prettify<Partial<RenovacaoWhatsapp>>; Relationships: [] };
       atelie_config: { Row: Prettify<AtelieConfig>; Insert: Prettify<Partial<AtelieConfig>>; Update: Prettify<Partial<AtelieConfig>>; Relationships: [] };
     };
     Views: {};

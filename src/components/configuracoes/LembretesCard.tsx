@@ -343,14 +343,17 @@ function RespostasAlunos({ respostas }: { respostas: RespostaAluno[] }) {
       {erro && <p className="mb-2 text-sm text-rose-600">{erro}</p>}
       {respostas.length === 0 ? (
         <p className="text-sm text-ink-soft">
-          Nenhuma resposta ainda. Quem responder um lembrete aparece aqui, e recebe na hora um aviso pra falar com a Hanna no número dela.
+          Nenhuma mensagem ainda. Quem escrever pro número de avisos recebe o menu automático, e o que a pessoa escrever (dúvidas e pedidos de peça) aparece aqui.
         </p>
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line">
           {respostas.map((r) => (
             <li key={r.id} className={"p-2.5 text-sm " + (r.lida ? "" : "bg-accent-soft")}>
               <div className="flex items-start justify-between gap-3">
-                <p className="min-w-0 truncate font-medium text-ink">{r.nome ?? r.telefoneFormatado}</p>
+                <p className="min-w-0 truncate font-medium text-ink">
+                  {r.nome ?? r.telefoneFormatado}
+                  {r.pedidoPeca && <Badge tone="info" className="ml-2 align-middle">Pedido de peça</Badge>}
+                </p>
                 <span className="shrink-0 text-xs text-ink-soft">{r.quando}</span>
               </div>
               <p className="mt-0.5 whitespace-pre-wrap break-words text-ink">{r.texto ?? `[${ROTULO_TIPO[r.tipo] ?? "mensagem"}]`}</p>

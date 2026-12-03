@@ -709,3 +709,37 @@ select cron.schedule(
        timeout_milliseconds := 60000
      ); $$
 );
+
+-- Menu do WhatsApp (2026-12-03): textos que a Hanna escreve em
+-- Configurações (vazio = a opção não aparece no menu) e marcação dos
+-- pedidos de peça personalizada nas mensagens recebidas.
+alter table atelie_config add column turmas_como_funciona text;
+alter table atelie_config add column turmas_o_que_levar text;
+alter table atelie_config add column oficinas_como_funciona text;
+alter table atelie_config add column oficinas_o_que_levar text;
+alter table atelie_config add column encomendas_como_funciona text;
+alter table whatsapp_respostas add column assunto text;
+
+-- Renovação / pagamento pelo WhatsApp (2026-12-03, pedido do Diego: "a
+-- pessoa consegue renovar pelo whats? ... comprovante pra eu saber que ela
+-- pagou, e só atualizar depois da verificação"). A pessoa escolhe no menu,
+-- recebe valor + Pix, manda a foto do comprovante (guardada no bucket
+-- `comprovantes`); NADA muda em pacotes/pagamentos até a Hanna conferir e
+-- confirmar no app. tipo: pacote/avulsa = renovar; pendente = pagar uma
+-- cobrança que já existe (pagamento_id).
+create table renovacoes_whatsapp (
+  id uuid primary key default uuid_generate_v4(),
+  aluno_id uuid not null references profiles(id) on delete cascade,
+  telefone text not null,
+  tipo text not null check (tipo in ('pacote', 'avulsa', 'pendente')),
+  pagamento_id uuid references pagamentos(id) on delete set null,
+  valor numeric(10,2),
+  status text not null default 'aguardando_comprovante'
+    check (status in ('aguardando_comprovante', 'aguardando_conferencia', 'confirmada', 'recusada', 'cancelada')),
+  comprovante_path text,
+  criado_em timestamptz not null default now(),
+  resolvido_em timestamptz
+);
+alter table renovacoes_whatsapp enable row level security;
+create policy "renovacoes_whatsapp_admin" on renovacoes_whatsapp for all
+  using (is_admin()) with check (is_admin());

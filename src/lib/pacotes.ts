@@ -19,10 +19,25 @@ export interface ConfigAtelie {
   pixChave: string | null;
   precoPacote: number;
   precoAvulsa: number;
+  /** Textos do menu do WhatsApp (2026-12-03) que a Hanna escreve em
+   *  Configurações; null = a opção não aparece no menu. */
+  textos: TextosMenu;
 }
 
+export interface TextosMenu {
+  turmasComoFunciona: string | null;
+  turmasOQueLevar: string | null;
+  oficinasComoFunciona: string | null;
+  oficinasOQueLevar: string | null;
+  encomendasComoFunciona: string | null;
+}
+
+export const TEXTOS_VAZIOS: TextosMenu = {
+  turmasComoFunciona: null, turmasOQueLevar: null, oficinasComoFunciona: null, oficinasOQueLevar: null, encomendasComoFunciona: null,
+};
+
 // Valores passados pelo Diego (2026-10-08) — só valem até a tabela existir.
-export const CONFIG_PADRAO: ConfigAtelie = { instalado: false, pixChave: null, precoPacote: 460, precoAvulsa: 160 };
+export const CONFIG_PADRAO: ConfigAtelie = { instalado: false, pixChave: null, precoPacote: 460, precoAvulsa: 160, textos: TEXTOS_VAZIOS };
 
 export function precoDe(tipo: TipoRenovacao, config: ConfigAtelie): number {
   return tipo === "pacote" ? config.precoPacote : config.precoAvulsa;

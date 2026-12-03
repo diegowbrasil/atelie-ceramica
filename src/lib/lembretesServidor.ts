@@ -197,6 +197,24 @@ export function enviarTextoWhatsApp(para: string, texto: string): Promise<Result
   return postarMensagemWhatsApp({ to: para, type: "text", text: { body: texto } });
 }
 
+/** Baixa uma foto/arquivo que a pessoa mandou (comprovante). A Meta dá
+ *  primeiro a URL temporária pelo id da mídia, e a URL também exige o token. */
+export async function baixarMidiaWhatsApp(mediaId: string): Promise<{ ok: true; bytes: ArrayBuffer; mime: string } | { ok: false; erro: string }> {
+  const token = process.env.WHATSAPP_TOKEN;
+  if (!token) return { ok: false, erro: "A conta do WhatsApp (Meta) ainda não foi configurada." };
+  const base = process.env.WHATSAPP_API_BASE ?? "https://graph.facebook.com";
+  try {
+    const info = await fetch(`${base}/${VERSAO_API_META}/${mediaId}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+    const dados = (await info.json().catch(() => null)) as { url?: string; mime_type?: string } | null;
+    if (!info.ok || !dados?.url) return { ok: false, erro: "A Meta não devolveu o arquivo." };
+    const arquivo = await fetch(dados.url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
+    if (!arquivo.ok) return { ok: false, erro: `Falha ao baixar o arquivo (${arquivo.status}).` };
+    return { ok: true, bytes: await arquivo.arrayBuffer(), mime: dados.mime_type ?? arquivo.headers.get("content-type") ?? "application/octet-stream" };
+  } catch (e) {
+    return { ok: false, erro: e instanceof Error ? e.message : "Falha de rede ao baixar o arquivo." };
+  }
+}
+
 /** Mensagem interativa (menu de lista) — mesma regra das 24h do texto livre. */
 export function enviarInterativoWhatsApp(para: string, mensagem: Record<string, unknown>): Promise<ResultadoEnvio> {
   return postarMensagemWhatsApp({ to: para, ...mensagem });

@@ -32,6 +32,8 @@ export interface RespostaAluno {
   texto: string | null;
   tipo: string;
   lida: boolean;
+  /** true = descrição de um pedido de peça personalizada (menu do WhatsApp). */
+  pedidoPeca: boolean;
   /** Já formatado no servidor, no fuso do ateliê (evita diferença de formato servidor × navegador). */
   quando: string;
 }
@@ -56,6 +58,7 @@ interface RespostaComAluno {
   tipo: string;
   lida: boolean;
   recebida_em: string;
+  assunto?: string | null;
   profiles: { nome: string } | null;
 }
 
@@ -74,7 +77,8 @@ export async function getLembretesPainel(): Promise<PainelLembretes> {
     supabase.from("lembretes_enviados").select("*").order("criado_em", { ascending: false }).limit(30),
     supabase
       .from("whatsapp_respostas")
-      .select("id, telefone, nome_whatsapp, texto, tipo, lida, recebida_em, profiles(nome)")
+      // "*": `assunto` só existe depois do SQL de 2026-12-03.
+      .select("*, profiles(nome)")
       .order("recebida_em", { ascending: false })
       .limit(50)
       .overrideTypes<RespostaComAluno[], { merge: false }>(),
@@ -97,6 +101,7 @@ export async function getLembretesPainel(): Promise<PainelLembretes> {
       texto: r.texto,
       tipo: r.tipo,
       lida: r.lida,
+      pedidoPeca: r.assunto === "encomenda",
       quando: new Date(r.recebida_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
     })),
   };

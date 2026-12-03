@@ -9,6 +9,7 @@
 // do roster sem nenhum registro de cobrança de fato existir.
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 
 export interface PagamentoReal {
@@ -20,6 +21,8 @@ export interface PagamentoReal {
   data: string;
   status: "pendente" | "pago";
   motivo: string;
+  /** Link temporário do comprovante mandado pelo WhatsApp, se houver. */
+  comprovanteUrl: string | null;
 }
 
 function formatarDataCurta(iso: string): string {
@@ -62,6 +65,28 @@ export async function getPagamentosReal(): Promise<PagamentoReal[]> {
     for (const p of pacotes ?? []) pacotesPorAluno.set(p.aluno_id, p);
   }
 
+  // Comprovantes que vieram pelo WhatsApp (2026-12-03): o pedido confirmado
+  // guarda o pagamento_id. Lista vazia se a tabela ainda não existir.
+  const comprovantePorPagamento = new Map<string, string>();
+  const pagamentoIds = (pagamentos ?? []).map((p) => p.id);
+  if (pagamentoIds.length > 0) {
+    const { data: renovacoes } = await supabase
+      .from("renovacoes_whatsapp")
+      .select("pagamento_id, comprovante_path")
+      .in("pagamento_id", pagamentoIds)
+      .not("comprovante_path", "is", null);
+    if (renovacoes?.length) {
+      const admin = createAdminClient();
+      await Promise.all(
+        renovacoes.map(async (r) => {
+          if (!r.pagamento_id || !r.comprovante_path) return;
+          const { data } = await admin.storage.from("comprovantes").createSignedUrl(r.comprovante_path, 3600);
+          if (data?.signedUrl) comprovantePorPagamento.set(r.pagamento_id, data.signedUrl);
+        })
+      );
+    }
+  }
+
   return (pagamentos ?? [])
     .filter((p) => p.status !== "isento")
     .map((p) => {
@@ -75,6 +100,7 @@ export async function getPagamentosReal(): Promise<PagamentoReal[]> {
         data: formatarDataCurta(p.criado_em),
         status: p.status as "pendente" | "pago",
         motivo: pacote ? `Aula ${pacote.aulas_usadas} de ${pacote.total_aulas} sem pagamento` : "Sem pagamento",
+        comprovanteUrl: comprovantePorPagamento.get(p.id) ?? null,
       };
     });
 }

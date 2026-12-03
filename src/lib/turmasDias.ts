@@ -20,7 +20,14 @@ export interface DiaInfo {
 }
 
 export const TURMAS_DIAS: DiaInfo[] = [
-  { id: "seg", label: "Seg", disponivel: true, turmas: [{ id: "seg-0930", dia: "Segunda-feira", hora: "09:30 às 11:30" }] },
+  {
+    id: "seg", label: "Seg", disponivel: true,
+    turmas: [
+      { id: "seg-0930", dia: "Segunda-feira", hora: "09:30 às 11:30" },
+      // Turma nova (2026-12-03, Diego). Mesma cor da segunda por enquanto.
+      { id: "seg-1830", dia: "Segunda-feira", hora: "18:30 às 20:30" },
+    ],
+  },
   { id: "ter", label: "Ter", disponivel: true, turmas: [{ id: "ter-1830", dia: "Terça-feira", hora: "18:30 às 20:30" }] },
   { id: "qua", label: "Qua", disponivel: true, turmas: [{ id: "qua-1630", dia: "Quarta-feira", hora: "16:30 às 18:30" }] },
   {
@@ -37,7 +44,7 @@ export const TURMAS_DIAS: DiaInfo[] = [
 
 export type CorIdentidade = "sienna" | "ardosia" | "musgo" | "cafe" | "ocre";
 export const TURMA_COR: Record<string, CorIdentidade> = {
-  "seg-0930": "ocre", "ter-1830": "sienna", "qua-1630": "ardosia", "qui-1430": "musgo", "qui-1830": "cafe",
+  "seg-0930": "ocre", "seg-1830": "ocre", "ter-1830": "sienna", "qua-1630": "ardosia", "qui-1430": "musgo", "qui-1830": "cafe",
 };
 export function corTurma(turmaId: string): CorIdentidade {
   return TURMA_COR[turmaId] ?? "sienna";
