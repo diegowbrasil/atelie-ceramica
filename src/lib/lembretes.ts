@@ -5,17 +5,19 @@ import { normalizarTelefoneE164 } from "@/lib/telefone";
 // manda texto já aprovado lá, então isto NÃO muda o que o aluno recebe —
 // serve pra prévia na tela e pra montar os parâmetros na ordem certa.
 // Mudar um texto = mudar aqui E criar o modelo de novo na Meta.
+// Tom seco de "aviso de compromisso" de propósito (2026-12-03): com
+// saudação e emoji a Meta classificou como Marketing (~9x mais caro).
 export const MODELOS = {
   aula: {
     nome: "lembrete_aula",
-    corpo: "Bom dia, {{1}}! ☀️ Hoje tem aula de cerâmica: {{2}}, das {{3}}. Você vem? Toque em um dos botões abaixo.",
+    corpo: "Olá, {{1}}. Lembrete da sua aula de cerâmica agendada para hoje ({{2}}), das {{3}}. Confirme sua presença pelos botões abaixo.",
     // Botões de resposta rápida (2026-12-03, pedido do Diego: ver quem
     // não vem). A ordem tem que ser a mesma do modelo na Meta.
     botoes: { sim: "Vou sim", nao: "Não vou hoje" },
   },
   oficina: {
     nome: "lembrete_oficina",
-    corpo: "Oi, {{1}}! 🏺 Amanhã tem a oficina {{2}}, às {{3}}. {{4}} Você vem? Toque em um dos botões abaixo.",
+    corpo: "Olá, {{1}}. Lembrete da sua inscrição na oficina {{2}}, amanhã às {{3}}. Confirme sua presença pelos botões abaixo.",
     botoes: { sim: "Estarei lá", nao: "Não vou poder" },
   },
 } as const;

@@ -118,11 +118,10 @@ export async function planejarLembretes(dataISO: string): Promise<LembretePlanej
 
   for (const o of oficinas ?? []) {
     const hora = o.hora_inicio.slice(0, 5);
-    const observacoes = limparParametro(o.observacoes, "Até lá!");
     for (const p of o.oficina_participantes) {
       const telefoneBruto = p.telefone ?? p.profiles?.telefone ?? null;
       const telefone = telefoneParaWhatsApp(telefoneBruto);
-      const parametros = [limparParametro(primeiroNome(p.nome), "aluno(a)"), limparParametro(o.nome, "do ateliê"), hora, observacoes];
+      const parametros = [limparParametro(primeiroNome(p.nome), "aluno(a)"), limparParametro(o.nome, "do ateliê"), hora];
       const motivoSemEnvio = !p.confirmado
         ? "inscrição ainda não confirmada"
         : !telefone
