@@ -246,6 +246,9 @@ export interface LembreteEnviado {
   erro: string | null;
   whatsapp_message_id: string | null;
   criado_em: string;
+  /** Botão que o aluno tocou no lembrete; null = ainda não respondeu. */
+  resposta: "vou" | "nao_vou" | null;
+  respondido_em: string | null;
 }
 
 export interface WhatsappResposta {

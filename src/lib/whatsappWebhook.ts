@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarTextoWhatsApp } from "@/lib/lembretesServidor";
-import { telefoneParaWhatsApp } from "@/lib/lembretes";
+import { telefoneParaWhatsApp, primeiroNome, PAYLOAD_BOTAO, MODELOS } from "@/lib/lembretes";
 
 // Só pra código de servidor (usa service_role). Processa o que a Meta
 // manda pro webhook: respostas dos alunos (guarda + responde
@@ -15,7 +15,9 @@ interface MensagemRecebida {
   timestamp?: string;
   type: string;
   text?: { body?: string };
-  button?: { text?: string };
+  button?: { text?: string; payload?: string };
+  /** Em resposta a uma mensagem nossa: id dela (o lembrete). */
+  context?: { id?: string };
   reaction?: { emoji?: string };
 }
 
@@ -37,6 +39,46 @@ export interface EventoWebhookWhatsApp {
       };
     }[];
   }[];
+}
+
+const TEXTOS_NAO = new Set<string>([MODELOS.aula.botoes.nao, MODELOS.oficina.botoes.nao]);
+
+/** Toque num botão do lembrete (2026-12-03): guarda a resposta no
+ *  lembrete enviado e, se for "não vou" numa aula, marca a pessoa como
+ *  ausente na turma daquele dia — o mesmo "Ausente" que a Hanna marcaria
+ *  à mão, sem mexer no pacote. Devolve o texto de agradecimento, ou null
+ *  se não deu pra ligar a resposta a um lembrete. */
+async function registrarRespostaBotao(admin: ReturnType<typeof createAdminClient>, m: MensagemRecebida): Promise<string | null> {
+  if (m.type !== "button" || !m.context?.id) return null;
+  const { data: lembrete } = await admin
+    .from("lembretes_enviados")
+    .select("id, tipo, referencia_id, data_referencia, aluno_id, nome")
+    .eq("whatsapp_message_id", m.context.id)
+    .maybeSingle();
+  if (!lembrete) return null;
+
+  const naoVou = m.button?.payload === PAYLOAD_BOTAO.nao || TEXTOS_NAO.has(m.button?.text ?? "");
+  // Se a coluna ainda não existir (SQL não rodado), segue sem guardar.
+  await admin.from("lembretes_enviados").update({ resposta: naoVou ? "nao_vou" : "vou", respondido_em: new Date().toISOString() }).eq("id", lembrete.id);
+
+  if (lembrete.tipo === "aula" && lembrete.aluno_id) {
+    const { data: aula } = await admin
+      .from("aulas")
+      .upsert({ turma_id: lembrete.referencia_id, data: lembrete.data_referencia }, { onConflict: "turma_id,data" })
+      .select("id")
+      .single();
+    if (aula) {
+      const { data: atual } = await admin.from("presencas").select("status").eq("aula_id", aula.id).eq("aluno_id", lembrete.aluno_id).maybeSingle();
+      // Nunca desfaz uma presença já marcada pela Hanna.
+      if (atual?.status !== "presente") {
+        const novo = naoVou ? "falta" : atual?.status === "falta" ? "pendente" : null;
+        if (novo) await admin.from("presencas").upsert({ aula_id: aula.id, aluno_id: lembrete.aluno_id, status: novo }, { onConflict: "aula_id,aluno_id" });
+      }
+    }
+  }
+
+  const nome = primeiroNome(lembrete.nome);
+  return naoVou ? `Tudo bem, ${nome}! Já avisei a Hanna que você não vem. 💛` : `Oba, ${nome}! Te esperamos. 🏺`;
 }
 
 /** O WhatsApp às vezes identifica celular brasileiro antigo SEM o nono
@@ -97,6 +139,16 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
       // mais tarde, em vez de a resposta se perder.
       if (error) throw new Error(`Falha ao guardar resposta: ${error.message}`);
       if (!inserida || inserida.length === 0) continue; // evento repetido
+
+      // Botão do lembrete: responde agradecendo (texto livre vale, a
+      // pessoa acabou de escrever) e já conta como lida — não é dúvida
+      // pra Hanna responder.
+      const agradecimento = await registrarRespostaBotao(admin, m);
+      if (agradecimento) {
+        await enviarTextoWhatsApp(m.from, agradecimento);
+        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true }).eq("id", inserida[0].id);
+        continue;
+      }
 
       // Uma resposta automática por pessoa a cada 24h — senão quem manda 5
       // mensagens seguidas recebe 5 vezes o mesmo aviso.

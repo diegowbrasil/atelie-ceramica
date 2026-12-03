@@ -3499,3 +3499,12 @@ Diego pediu "revise o app e o que poderia incrementar ou corrigir". Feito (testa
 Achados no caminho:
 - **O Supabase tinha pausado** (plano grátis pausa sem uso; e o limite é 2 projetos grátis ativos por conta). Diego pausou outro projeto e reativou o do app (`vgpwyuqlwrzdizosqxwa`). Quando `CRON_SECRET` estiver na Vercel, o cron diário dos lembretes acessa o banco todo dia e evita nova pausa.
 - **Não existe admin de verdade no app** — só "Teste Admin" e "Teste Admin PWA". Diego vai criar a conta dele e a da Hanna em Configurações → Convidar admin; depois apagar os dois de teste.
+
+### 2026-12-03 (cont.) — Meta: número cadastrado + botões "Vou / Não vou"
+
+- **Meta destravou**: o erro #2494070 ("empresa não atende às políticas") vinha do fluxo de cadastro do app de desenvolvedor. Pelo **Gerenciador do WhatsApp → Números de telefone → Adicionar telefone**, na conta "Ateliê MTCST" (...106665), o número (14) 99137-1235 entrou. Antes foi preciso **apagar uma conta de WhatsApp antiga** do dono anterior do número (chip reciclado), via WhatsApp Business no celular do Diego. Existem 2 contas de mensagens "Ateliê MTCST" (cada tentativa criou uma); a que tem o número é a **...106665**.
+- **Lembretes com botões** (pedido do Diego, "consigo ver a lista de quem não vem"): `lembrete_aula` com "Vou sim / Não vou hoje", `lembrete_oficina` com "Estarei lá / Não vou poder" (textos novos em `MODELOS`, src/lib/lembretes.ts; enviados com payload fixo `PAYLOAD_BOTAO`). O webhook liga o toque ao lembrete pelo `context.id` = `whatsapp_message_id`, grava `resposta` em `lembretes_enviados`, e "não vou" numa aula marca **Ausente** na turma daquele dia (nunca desfaz presença já marcada; "vou" desfaz a ausência). Responde agradecendo e marca a mensagem como lida. Painel mostra "Avisaram que não vêm"; Configurações mostra Vai/Não vai nos últimos envios.
+- Testado local com POST assinado simulando a Meta (segredo temporário em `.env.development.local`, apagado depois): ausência marcada, "Vou sim" desfaz, reentrega ignorada.
+- Dúvidas/menu automático não precisam de modelo aprovado: resposta a quem escreveu primeiro é livre por 24h.
+
+Falta (Diego): SQL das colunas `resposta`/`respondido_em` (fim do schema.sql); cartão na Meta; aprovar os 2 modelos com os textos novos; token permanente + IDs + segredos na Vercel; webhook na Meta.

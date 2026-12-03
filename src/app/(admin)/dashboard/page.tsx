@@ -10,7 +10,7 @@ import { getSolicitacoesReal } from "@/lib/actions/solicitacoes";
 import { getPagamentosReal } from "@/lib/actions/pagamentos";
 import { getOficinasReal, type OficinaReal } from "@/lib/actions/oficinas";
 import { getTurmaPorSlug, getRosterTurma, listarTurmas, type VagaReal } from "@/lib/actions/turmas";
-import { contarRespostasNaoLidas } from "@/lib/actions/lembretes";
+import { contarRespostasNaoLidas, getQuemNaoVem } from "@/lib/actions/lembretes";
 import { TURMAS_DIAS } from "@/lib/turmasDias";
 import { FUNDOS_ARGILA } from "@/lib/fundosArgila";
 import { GraduationCap, Users, RotateCcw, CreditCard, CalendarDays, MessageCircle, ChevronRight } from "lucide-react";
@@ -131,7 +131,7 @@ export default async function DashboardPage() {
   const hoje = new Date();
   const hojeDiaId = diaIdDeHoje();
 
-  const [avisos, forno1, forno2, solicitacoes, pagamentos, oficinas, turmasLista, turmasComRoster, respostasNovas] = await Promise.all([
+  const [avisos, forno1, forno2, solicitacoes, pagamentos, oficinas, turmasLista, turmasComRoster, respostasNovas, quemNaoVem] = await Promise.all([
     getAvisosReal(),
     getFornadasReal("forno1"),
     getFornadasReal("forno2"),
@@ -141,6 +141,7 @@ export default async function DashboardPage() {
     listarTurmas(),
     getRostersPorTurma(),
     contarRespostasNaoLidas(),
+    getQuemNaoVem(),
   ]);
 
   const diaHojeInfo = TURMAS_DIAS.find((d) => d.id === hojeDiaId);
@@ -171,6 +172,20 @@ export default async function DashboardPage() {
 
       {/* Resposta a lembrete costuma ser "não vou poder ir hoje" — precisa
          aparecer onde a Hanna olha todo dia, não só em Configurações. */}
+      {/* Quem tocou "Não vou" no lembrete do WhatsApp (2026-12-03). */}
+      {quemNaoVem.length > 0 && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="mb-1.5 font-medium">Avisaram que não vêm</p>
+          <ul className="space-y-0.5">
+            {quemNaoVem.map((a) => (
+              <li key={a.id}>
+                {a.nome} <span className="text-amber-800/80">· {a.onde} · {a.dataReferencia.slice(8, 10)}/{a.dataReferencia.slice(5, 7)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {respostasNovas > 0 && (
         <Link
           href="/configuracoes#respostas"

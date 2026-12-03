@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { planejarLembretes, enviarModeloWhatsApp, whatsappConfigurado, type LembretePlanejado } from "@/lib/lembretesServidor";
-import { primeiroNome, telefoneParaWhatsApp, formatarTelefoneBR } from "@/lib/lembretes";
+import { primeiroNome, telefoneParaWhatsApp, formatarTelefoneBR, hojeNoAtelie } from "@/lib/lembretes";
 import type { Resultado } from "@/lib/resultado";
 import type { LembreteEnviado, LembretesModo } from "@/types/database";
 
@@ -44,7 +44,7 @@ export interface PainelLembretes {
   respostasConfigurado: boolean;
   modo: LembretesModo;
   numeroTeste: string;
-  ultimosEnvios: Pick<LembreteEnviado, "id" | "tipo" | "data_referencia" | "nome" | "status" | "erro">[];
+  ultimosEnvios: (Pick<LembreteEnviado, "id" | "tipo" | "data_referencia" | "nome" | "status" | "erro"> & { resposta?: LembreteEnviado["resposta"] })[];
   respostas: RespostaAluno[];
 }
 
@@ -69,7 +69,9 @@ export async function getLembretesPainel(): Promise<PainelLembretes> {
 
   const [{ data: config, error: eConfig }, { data: envios, error: eEnvios }, { data: respostas, error: eRespostas }] = await Promise.all([
     supabase.from("lembretes_config").select("modo, numero_teste").eq("id", 1).maybeSingle(),
-    supabase.from("lembretes_enviados").select("id, tipo, data_referencia, nome, status, erro").order("criado_em", { ascending: false }).limit(30),
+    // "*" em vez das colunas uma a uma: `resposta` só existe depois do SQL
+    // de 2026-12-03, e pedir uma coluna que não existe derrubaria o painel.
+    supabase.from("lembretes_enviados").select("*").order("criado_em", { ascending: false }).limit(30),
     supabase
       .from("whatsapp_respostas")
       .select("id, telefone, nome_whatsapp, texto, tipo, lida, recebida_em, profiles(nome)")
@@ -86,7 +88,7 @@ export async function getLembretesPainel(): Promise<PainelLembretes> {
     instalado: true,
     modo: config?.modo ?? "desligado",
     numeroTeste: config?.numero_teste ?? "",
-    ultimosEnvios: envios ?? [],
+    ultimosEnvios: (envios ?? []).map((e) => ({ id: e.id, tipo: e.tipo, data_referencia: e.data_referencia, nome: e.nome, status: e.status, erro: e.erro, resposta: e.resposta ?? null })),
     respostas: (respostas ?? []).map((r) => ({
       id: r.id,
       nome: r.profiles?.nome ?? r.nome_whatsapp,
@@ -158,4 +160,32 @@ export async function enviarTesteAgora(): Promise<Resultado<{ resultados: { tipo
       { tipo: "Oficina", ok: oficina.ok, erro: oficina.ok ? undefined : oficina.erro },
     ],
   };
+}
+
+export interface AvisoNaoVem {
+  id: string;
+  nome: string;
+  /** Turma ou oficina. */
+  onde: string;
+  dataReferencia: string;
+}
+
+/** Quem tocou "Não vou" no lembrete, de hoje em diante (2026-12-03, pedido
+ *  do Diego: "consigo ver a lista depois de quem não vem"). Lista vazia se
+ *  o SQL da coluna `resposta` ainda não rodou. */
+export async function getQuemNaoVem(): Promise<AvisoNaoVem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("lembretes_enviados").select("*").gte("data_referencia", hojeNoAtelie()).order("data_referencia");
+  if (error) return [];
+  const naoVem = (data ?? []).filter((l) => l.resposta === "nao_vou");
+  if (naoVem.length === 0) return [];
+
+  const turmaIds = [...new Set(naoVem.filter((l) => l.tipo === "aula").map((l) => l.referencia_id))];
+  const oficinaIds = [...new Set(naoVem.filter((l) => l.tipo === "oficina").map((l) => l.referencia_id))];
+  const [{ data: turmas }, { data: oficinas }] = await Promise.all([
+    turmaIds.length ? supabase.from("turmas").select("id, nome").in("id", turmaIds) : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
+    oficinaIds.length ? supabase.from("oficinas").select("id, nome").in("id", oficinaIds) : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
+  ]);
+  const nomes = new Map([...(turmas ?? []), ...(oficinas ?? [])].map((x) => [x.id, x.nome]));
+  return naoVem.map((l) => ({ id: l.id, nome: l.nome, onde: nomes.get(l.referencia_id) ?? (l.tipo === "aula" ? "Aula" : "Oficina"), dataReferencia: l.data_referencia }));
 }

@@ -271,7 +271,10 @@ export function LembretesCard({ painel }: { painel: PainelLembretes }) {
                       </p>
                       <p className="text-xs text-ink-soft">{e.tipo === "aula" ? "Aula" : "Oficina"}{e.erro ? ` — ${e.erro}` : ""}</p>
                     </div>
-                    <Badge tone={BADGE_ENVIO[e.status].tone} className="shrink-0">{BADGE_ENVIO[e.status].label}</Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge tone={BADGE_ENVIO[e.status].tone}>{BADGE_ENVIO[e.status].label}</Badge>
+                      {e.resposta && <Badge tone={e.resposta === "vou" ? "success" : "warning"}>{e.resposta === "vou" ? "Vai" : "Não vai"}</Badge>}
+                    </div>
                   </li>
                 ))}
               </ul>

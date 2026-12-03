@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  MODELOS, DIA_NOME, renderizarModelo, limparParametro, primeiroNome, diaDaSemana, somarDias, telefoneParaWhatsApp, type TipoLembrete,
+  MODELOS, PAYLOAD_BOTAO, DIA_NOME, renderizarModelo, limparParametro, primeiroNome, diaDaSemana, somarDias, telefoneParaWhatsApp, type TipoLembrete,
 } from "@/lib/lembretes";
 import type { LembretesModo } from "@/types/database";
 
@@ -172,7 +172,13 @@ export function enviarModeloWhatsApp(para: string, tipo: TipoLembrete, parametro
     template: {
       name: MODELOS[tipo].nome,
       language: { code: "pt_BR" },
-      components: [{ type: "body", parameters: parametros.map((text) => ({ type: "text", text })) }],
+      components: [
+        { type: "body", parameters: parametros.map((text) => ({ type: "text", text })) },
+        // Payload fixo em cada botão: o webhook reconhece a resposta sem
+        // depender do texto do botão.
+        { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: PAYLOAD_BOTAO.sim }] },
+        { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: PAYLOAD_BOTAO.nao }] },
+      ],
     },
   });
 }

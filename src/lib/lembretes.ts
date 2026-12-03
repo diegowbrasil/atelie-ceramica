@@ -8,13 +8,20 @@ import { normalizarTelefoneE164 } from "@/lib/telefone";
 export const MODELOS = {
   aula: {
     nome: "lembrete_aula",
-    corpo: "Bom dia, {{1}}! ☀️ Hoje tem aula de cerâmica: {{2}}, das {{3}}. Sua vaga está confirmada! Se não puder vir, avisa a Hanna: (14) 99725-7052.",
+    corpo: "Bom dia, {{1}}! ☀️ Hoje tem aula de cerâmica: {{2}}, das {{3}}. Você vem? Toque em um dos botões abaixo.",
+    // Botões de resposta rápida (2026-12-03, pedido do Diego: ver quem
+    // não vem). A ordem tem que ser a mesma do modelo na Meta.
+    botoes: { sim: "Vou sim", nao: "Não vou hoje" },
   },
   oficina: {
     nome: "lembrete_oficina",
-    corpo: "Oi, {{1}}! 🏺 Amanhã tem a oficina {{2}}, às {{3}}. Sua inscrição está confirmada! {{4}} Dúvidas: (14) 99725-7052.",
+    corpo: "Oi, {{1}}! 🏺 Amanhã tem a oficina {{2}}, às {{3}}. {{4}} Você vem? Toque em um dos botões abaixo.",
+    botoes: { sim: "Estarei lá", nao: "Não vou poder" },
   },
 } as const;
+
+/** O que volta no webhook quando o aluno toca num botão do lembrete. */
+export const PAYLOAD_BOTAO = { sim: "lembrete_sim", nao: "lembrete_nao" } as const;
 
 export type TipoLembrete = keyof typeof MODELOS;
 

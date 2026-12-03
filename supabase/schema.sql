@@ -679,3 +679,11 @@ create policy "atelie_config_select" on atelie_config for select
   using (auth.uid() is not null);
 create policy "atelie_config_admin_write" on atelie_config for all
   using (is_admin()) with check (is_admin());
+
+-- Resposta do aluno pelos botões do lembrete (2026-12-03, pedido do
+-- Diego: "consigo ver a lista depois de quem não vem"). O webhook liga o
+-- toque no botão ao lembrete enviado (context.id = whatsapp_message_id).
+-- "nao_vou" numa aula também marca a pessoa como ausente na turma daquele
+-- dia — sem mexer no pacote (presença continua sendo a Hanna quem marca).
+alter table lembretes_enviados add column resposta text check (resposta in ('vou', 'nao_vou'));
+alter table lembretes_enviados add column respondido_em timestamptz;
