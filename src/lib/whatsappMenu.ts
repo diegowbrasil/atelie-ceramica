@@ -10,12 +10,16 @@ import { ATELIE_WHATSAPP } from "@/lib/whatsapp";
 // não precisa de modelo aprovado na Meta e é de graça por 24h. As
 // respostas saem dos dados reais do app (vagas, oficinas, preços, Pix) e
 // dos textos que a Hanna escreve em Configurações ("como funciona", "o que
-// levar"). Turmas e Oficinas abrem um segundo menu. Só servidor.
+// levar"). Cada opção já responde com tudo de uma vez, sem segundo menu
+// (2026-12-04, Diego: "qro q seja mais direto"). Só servidor.
 
 // Formato do mtcst.com (quadra-número, padrão de Bauru).
 export const ENDERECO_ATELIE = "Av. Nossa Senhora de Fátima, 6-30 - Jardim América, Bauru - SP, 17017-337";
 
-type Opcao = { id: string; title: string; description: string };
+/** Página de compra das oficinas no site (datas individual/dupla). */
+export const SITE_OFICINAS = "https://www.mtcst.com/giftcard-oficina-tematica";
+
+type Opcao ={ id: string; title: string; description: string };
 
 const MENU_PRINCIPAL: Opcao[] = [
   { id: "menu_turmas", title: "Turmas regulares", description: "Horários, valores, como funciona" },
@@ -25,32 +29,6 @@ const MENU_PRINCIPAL: Opcao[] = [
   { id: "menu_endereco", title: "Onde estamos", description: "Endereço e mapa" },
   { id: "menu_hanna", title: "Falar com a Hanna", description: "Atendimento pessoal" },
 ];
-
-/** Itens dos submenus; "como funciona"/"o que levar" só aparecem se a
- *  Hanna escreveu o texto em Configurações. */
-function submenuTurmas(c: ConfigAtelie): Opcao[] {
-  return [
-    { id: "turmas_horarios", title: "Horários e vagas", description: "Dias, horários e vagas livres" },
-    { id: "turmas_valores", title: "Valores e Pix", description: "Pacote, aula avulsa e Pix" },
-    ...(c.textos.turmasComoFunciona ? [{ id: "turmas_como", title: "Como funciona", description: "Como são as aulas" }] : []),
-    ...(c.textos.turmasOQueLevar ? [{ id: "turmas_levar", title: "O que levar", description: "Material e roupa" }] : []),
-  ];
-}
-
-function submenuOficinas(c: ConfigAtelie): Opcao[] {
-  return [
-    { id: "oficinas_proximas", title: "Próximas oficinas", description: "Datas, vagas, valores e Pix" },
-    ...(c.textos.oficinasComoFunciona ? [{ id: "oficinas_como", title: "Como funciona", description: "Como são as oficinas" }] : []),
-    ...(c.textos.oficinasOQueLevar ? [{ id: "oficinas_levar", title: "O que levar", description: "Material e roupa" }] : []),
-  ];
-}
-
-function submenuEncomendas(c: ConfigAtelie): Opcao[] {
-  return [
-    { id: "encomendas_pedido", title: "Fazer um pedido", description: "Descreva a peça que você quer" },
-    ...(c.textos.encomendasComoFunciona ? [{ id: "encomendas_como", title: "Como funciona", description: "Prazo, orçamento e entrega" }] : []),
-  ];
-}
 
 const IDS = new Set([
   ...MENU_PRINCIPAL.map((o) => o.id),
@@ -100,7 +78,14 @@ function vagas(n: number) {
   return n <= 0 ? "sem vagas no momento" : n === 1 ? "1 vaga" : `${n} vagas`;
 }
 
-const texto = (t: string): RespostaMenu => ({ tipo: "texto", texto: t + RODAPE });
+const texto = (t: string): RespostaMenu => ({ tipo: "texto", texto: limitar(t + RODAPE) });
+
+/** Junta os blocos com linha em branco, pulando os vazios. */
+const juntar = (partes: (string | null)[]) => partes.filter(Boolean).join("\n\n");
+
+/** O WhatsApp recusa texto acima de 4096 caracteres (textos de
+ *  Configurações podem ser longos). */
+const limitar = (t: string) => (t.length > 4000 ? t.slice(0, 3990) + "…" : t);
 
 /** Registra o pedido de pagamento/renovação e passa o Pix. Nada muda em
  *  pacote ou cobrança aqui — só depois da Hanna conferir o comprovante. */
@@ -144,14 +129,13 @@ export async function respostaMenu(id: string, alunoId: string | null, telefone:
   const pix = config.pixChave ? `*Pix:* ${config.pixChave}` : "Pra pagar, fala com a Hanna que ela te passa o Pix.";
   const valoresAulas = `• Pacote de 4 aulas: ${formatarReais(config.precoPacote)}\n• Aula avulsa: ${formatarReais(config.precoAvulsa)}`;
 
-  if (id === "menu_turmas") {
-    return { tipo: "lista", mensagem: lista("🗓️ *Turmas regulares*\n\nAulas semanais de cerâmica, em turma fixa. O que você quer saber?", "Turmas regulares", submenuTurmas(config)) };
-  }
-  if (id === "menu_oficinas") {
-    return { tipo: "lista", mensagem: lista("🏺 *Oficinas*\n\nEncontros avulsos pra fazer uma peça específica, com data marcada. O que você quer saber?", "Oficinas", submenuOficinas(config)) };
-  }
+  // Cada opção do menu principal já manda tudo numa mensagem só (2026-12-04,
+  // Diego: "qro q seja mais direto... depois q eu escolher no primeiro menu
+  // ja apareça as informações"). Os ids dos submenus antigos continuam
+  // respondendo (mensagens velhas no histórico da pessoa ainda têm botão).
+  const falarHanna = `https://wa.me/${ATELIE_WHATSAPP}`;
 
-  if (id === "turmas_horarios") {
+  if (id === "menu_turmas" || id.startsWith("turmas_")) {
     const [{ data: turmas }, { data: matriculas }] = await Promise.all([
       admin.from("turmas").select("id, dia, hora_inicio, hora_fim, capacidade").eq("ativo", true),
       admin.from("matriculas").select("turma_id").eq("status", "confirmado").eq("provisorio", false),
@@ -161,17 +145,18 @@ export async function respostaMenu(id: string, alunoId: string | null, telefone:
     const linhas = (turmas ?? [])
       .sort((a, b) => ORDEM_DIA.indexOf(a.dia) - ORDEM_DIA.indexOf(b.dia) || a.hora_inicio.localeCompare(b.hora_inicio))
       .map((t) => `• *${NOMES_DIA[t.dia] ?? t.dia}*, ${t.hora_inicio.slice(0, 5)} às ${t.hora_fim.slice(0, 5)} — ${vagas(t.capacidade - (ocupadas.get(t.id) ?? 0))}`);
-    // Preço e Pix junto (2026-12-03, pedido do Diego): quem pergunta da
-    // turma já quer saber quanto custa e como paga.
-    return texto(`🗓️ *Horários das turmas*\n\n${linhas.join("\n") || "Nenhuma turma cadastrada no momento."}\n\n💳 *Valores*\n${valoresAulas}\n${pix}\n\nPra entrar numa turma, escolha *Falar com a Hanna* no menu.`);
+    const partes = [
+      "🗓️ *Turmas regulares*\nAulas semanais de cerâmica, em turma fixa.",
+      `*Horários e vagas*\n${linhas.join("\n") || "Nenhuma turma cadastrada no momento."}`,
+      `💳 *Valores*\n${valoresAulas}\n${pix}`,
+      config.textos.turmasComoFunciona ? `📖 *Como funciona*\n${config.textos.turmasComoFunciona}` : null,
+      config.textos.turmasOQueLevar ? `🎒 *O que levar*\n${config.textos.turmasOQueLevar}` : null,
+      `Pra entrar numa turma, fala com a Hanna: ${falarHanna}`,
+    ];
+    return texto(juntar(partes));
   }
-  if (id === "turmas_valores") {
-    return texto(`💳 *Valores das turmas*\n\n${valoresAulas}\n\n${pix}\nDepois de pagar, manda o comprovante aqui mesmo.`);
-  }
-  if (id === "turmas_como") return texto(`🗓️ *Como funcionam as turmas*\n\n${config.textos.turmasComoFunciona ?? ""}`);
-  if (id === "turmas_levar") return texto(`🎒 *O que levar nas aulas*\n\n${config.textos.turmasOQueLevar ?? ""}`);
 
-  if (id === "oficinas_proximas") {
+  if (id === "menu_oficinas" || id.startsWith("oficinas_")) {
     const { data: oficinas } = await admin
       .from("oficinas")
       .select("nome, data, hora_inicio, valor, max_participantes, oficina_participantes(id)")
@@ -179,31 +164,35 @@ export async function respostaMenu(id: string, alunoId: string | null, telefone:
       .order("data")
       .limit(6)
       .overrideTypes<Array<{ nome: string; data: string; hora_inicio: string; valor: number | null; max_participantes: number; oficina_participantes: { id: string }[] }>, { merge: false }>();
-    if (!oficinas || oficinas.length === 0) return texto("🏺 No momento não tem oficina com data aberta. As próximas saem em breve!");
-    const linhas = oficinas.map((o) => {
+    // Compra pelo site, sem Pix aqui; "vagas limitadas" no lugar do número
+    // (2026-12-04, pedido do Diego).
+    const linhas = (oficinas ?? []).map((o) => {
       const livres = o.max_participantes - o.oficina_participantes.length;
-      return `• *${o.nome}* — ${formatarData(o.data)}, às ${o.hora_inicio.slice(0, 5)} · ${o.valor != null ? formatarReais(Number(o.valor)) : "valor a confirmar"} · ${livres <= 0 ? "esgotada" : vagas(livres)}`;
+      const valor = o.valor != null ? ` · ${formatarReais(Number(o.valor))}` : "";
+      return `• *${o.nome}* — ${formatarData(o.data)}, às ${o.hora_inicio.slice(0, 5)}${valor} · ${livres <= 0 ? "esgotada" : "vagas limitadas"}`;
     });
-    return texto(`🏺 *Próximas oficinas*\n\n${linhas.join("\n")}\n\n${pix}\nPra garantir sua vaga, escolha *Falar com a Hanna* no menu.`);
+    const temOficina = linhas.length > 0;
+    const partes = [
+      "🏺 *Oficinas*\nEncontros avulsos pra fazer uma peça específica, com data marcada.",
+      temOficina ? `*Próximas datas*\n${linhas.join("\n")}` : "No momento não tem oficina com data aberta. As próximas saem em breve!",
+      config.textos.oficinasComoFunciona ? `📖 *Como funciona*\n${config.textos.oficinasComoFunciona}` : null,
+      config.textos.oficinasOQueLevar ? `🎒 *O que levar*\n${config.textos.oficinasOQueLevar}` : null,
+      temOficina ? `🎟️ *Pra garantir sua vaga, compre pelo site:*\n${SITE_OFICINAS}` : null,
+    ];
+    return texto(juntar(partes));
   }
-  if (id === "oficinas_como") return texto(`🏺 *Como funcionam as oficinas*\n\n${config.textos.oficinasComoFunciona ?? ""}`);
-  if (id === "oficinas_levar") return texto(`🎒 *O que levar nas oficinas*\n\n${config.textos.oficinasOQueLevar ?? ""}`);
 
-  if (id === "menu_encomendas") {
-    return { tipo: "lista", mensagem: lista("🎨 *Peças personalizadas*\n\nA Hanna faz peças sob encomenda. O que você quer fazer?", "Peças personalizadas", submenuEncomendas(config)) };
+  if (id === "menu_encomendas" || id.startsWith("encomendas_")) {
+    // Já começa o pedido (2026-12-04): as próximas mensagens da pessoa ficam
+    // marcadas como pedido de peça pra Hanna ver em Configurações.
+    const partes = [
+      "🎨 *Peças personalizadas*\nA Hanna faz peças sob encomenda.",
+      config.textos.encomendasComoFunciona ? `📖 *Como funciona*\n${config.textos.encomendasComoFunciona}` : null,
+      "✍️ *Pra pedir, me conta aqui, se puder numa mensagem só:*\n• Que peça você quer (caneca, prato, vaso...)\n• Quantidade\n• Cores e acabamento\n• Tamanho\n• Pra quando precisa",
+      `Se tiver fotos de referência, manda pro WhatsApp da Hanna: ${falarHanna}\n\nA Hanna vê o pedido e te responde com valor e prazo.`,
+    ];
+    return { tipo: "texto", assunto: "encomenda_inicio", texto: limitar(juntar(partes) + '\n\nSe era só curiosidade, manda "menu" pra voltar.') };
   }
-  if (id === "encomendas_pedido") {
-    // Pedido de peça (2026-12-03, pedido do Diego): as próximas mensagens
-    // da pessoa ficam marcadas como pedido pra Hanna ver em Configurações.
-    return {
-      tipo: "texto",
-      assunto: "encomenda_inicio",
-      texto:
-        "✍️ *Pedido de peça personalizada*\n\nMe conta, se puder numa mensagem só:\n• Que peça você quer (caneca, prato, vaso...)\n• Quantidade\n• Cores e acabamento\n• Tamanho\n• Pra quando precisa\n\n" +
-        `Se tiver fotos de referência, manda pro WhatsApp da Hanna: https://wa.me/${ATELIE_WHATSAPP}\n\nA Hanna vê o pedido e te responde com valor e prazo.`,
-    };
-  }
-  if (id === "encomendas_como") return texto(`🎨 *Como funcionam as peças personalizadas*\n\n${config.textos.encomendasComoFunciona ?? ""}`);
 
   if (id === "menu_renovar" || id === "renovar_pacote" || id === "renovar_avulsa" || id === "pagar_pendente") {
     // "Meu pacote" (2026-12-03, Diego: a pessoa consegue ver como está o

@@ -3522,3 +3522,11 @@ Falta (Diego): SQL das colunas `resposta`/`respondido_em` (fim do schema.sql); c
 - **Achados no banco real**: o bucket `comprovantes` **nunca tinha sido criado** (criado agora via service_role: privado, 10 MB, imagens/PDF) e `pagamentos.comprovante_url`/`comprovante_enviado_em` **não existem** (o código novo não depende delas).
 - **Turma nova Segunda 18:30–20:30** (Diego): criada no banco; `seg-1830` em turmasDias/alunos com a cor da segunda (ocre). O site também anuncia essa turma.
 - Testado tudo local com a "Meta falsa" (agora também servindo mídia) + POSTs assinados + Painel no navegador; dados de teste apagados.
+
+### 2026-12-04 — Menu do WhatsApp direto (sem submenus) + oficinas pelo site
+- Número ativado e menu testado pelo Diego no celular: todas as opções responderam.
+- **Menu de um nível só** (Diego: "qro q seja mais direto... depois q eu escolher no primeiro menu ja apareça as informações"): Turmas regulares, Oficinas e Peças personalizadas respondem tudo numa mensagem só, juntando blocos (`juntar`), sem bloco vazio. Turmas: horários e vagas + valores e Pix + como funciona + o que levar + link da Hanna. Peças personalizadas já começa o pedido (`assunto = encomenda_inicio`). Os ids antigos dos submenus (`turmas_*`, `oficinas_*`, `encomendas_*`) continuam respondendo com a mensagem nova (botões velhos no histórico da pessoa). Texto cortado em 4000 caracteres (`limitar`), já que o WhatsApp recusa acima de 4096.
+- **Oficinas vendidas pelo site** (Diego): sem Pix, "vagas limitadas" no lugar do número (lotada continua "esgotada"), preço só se o "Valor por pessoa" estiver preenchido, e no fim o link `SITE_OFICINAS` = https://www.mtcst.com/giftcard-oficina-tematica. Venda do site e vagas do app são separadas: quem compra pelo site precisa ser cadastrado na oficina pelo app.
+- Texto "Oficinas · Como funciona" atualizado no banco: a pessoa escolhe a cor, a Hanna esmalta e faz a segunda queima, retira no ateliê.
+- Pendente (Diego): texto "Peças personalizadas · Como funciona" com mínimo (ex.: 6 peças), "baseado no meu trabalho, não copio outros artistas", preço de caneca e prato e prazo; rascunho mostrado no chat, faltam os valores.
+- Testado com `respostaMenu` rodando contra o banco real (bundle esbuild + `node --env-file`), só leitura.
