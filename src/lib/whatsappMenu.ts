@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getConfigAtelie } from "@/lib/configAtelie";
 import { formatarReais, type ConfigAtelie } from "@/lib/pacotes";
-import { hojeNoAtelie } from "@/lib/lembretes";
+import { hojeNoAtelie, horaNoAtelie } from "@/lib/lembretes";
 import { formatarData } from "@/lib/formatarData";
 import { ATELIE_WHATSAPP } from "@/lib/whatsapp";
 
@@ -54,8 +54,17 @@ function lista(texto: string, titulo: string, opcoes: Opcao[]) {
 }
 
 /** Menu principal (quem escreve recebe este). */
-export function mensagemMenu() {
-  return lista("Olá! 👋 Aqui é o *Ateliê MTCST*, ateliê de cerâmica em Bauru.\n\nComo posso te ajudar? Toque em *Ver opções* e escolha.", "Atendimento", MENU_PRINCIPAL);
+// Texto escolhido pelo Diego (2026-12-04, opção "2b"): sem "Ateliê" e sem
+// nome da pessoa (escreve muita gente que não é aluno); a saudação segue o
+// horário de Bauru.
+export function mensagemMenu(agora: Date = new Date()) {
+  const hora = Number(horaNoAtelie(agora).slice(0, 2));
+  const saudacao = hora >= 5 && hora < 12 ? "Bom dia" : hora >= 12 && hora < 18 ? "Boa tarde" : "Boa noite";
+  return lista(
+    `${saudacao}! Tudo bem? 🏺\n\nPode ficar à vontade pra perguntar sobre as aulas, as oficinas ou encomendar uma peça. Se você já é aluno(a), dá pra ver seu pacote também.\n\nToca em *Ver opções* que eu te mostro tudo.`,
+    "Atendimento",
+    MENU_PRINCIPAL
+  );
 }
 
 /** `assunto` marca a mensagem recebida — "encomenda_inicio" faz o webhook
