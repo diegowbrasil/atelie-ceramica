@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { planejarLembretes, enviarModeloWhatsApp, whatsappConfigurado, type LembretePlanejado } from "@/lib/lembretesServidor";
+import { planejarLembretes, enviarModeloWhatsApp, whatsappConfigurado, statusNumeroWhatsApp, registrarNumeroWhatsApp, type LembretePlanejado, type StatusNumero } from "@/lib/lembretesServidor";
 import { primeiroNome, telefoneParaWhatsApp, formatarTelefoneBR, hojeNoAtelie } from "@/lib/lembretes";
 import type { Resultado } from "@/lib/resultado";
 import type { LembreteEnviado, LembretesModo } from "@/types/database";
@@ -48,6 +48,8 @@ export interface PainelLembretes {
   numeroTeste: string;
   ultimosEnvios: (Pick<LembreteEnviado, "id" | "tipo" | "data_referencia" | "nome" | "status" | "erro"> & { resposta?: LembreteEnviado["resposta"] })[];
   respostas: RespostaAluno[];
+  /** Situação do número na Meta; null = conta não configurada ou sem resposta. */
+  numero: StatusNumero | null;
 }
 
 interface RespostaComAluno {
@@ -65,6 +67,7 @@ interface RespostaComAluno {
 export async function getLembretesPainel(): Promise<PainelLembretes> {
   const { supabase } = await exigirAdmin();
   const base = {
+    numero: whatsappConfigurado() ? await statusNumeroWhatsApp() : null,
     apiConfigurada: whatsappConfigurado(),
     agendamentoConfigurado: !!process.env.CRON_SECRET,
     respostasConfigurado: !!process.env.WHATSAPP_VERIFY_TOKEN && !!process.env.WHATSAPP_APP_SECRET,
@@ -193,4 +196,17 @@ export async function getQuemNaoVem(): Promise<AvisoNaoVem[]> {
   ]);
   const nomes = new Map([...(turmas ?? []), ...(oficinas ?? [])].map((x) => [x.id, x.nome]));
   return naoVem.map((l) => ({ id: l.id, nome: l.nome, onde: nomes.get(l.referencia_id) ?? (l.tipo === "aula" ? "Aula" : "Oficina"), dataReferencia: l.data_referencia }));
+}
+
+/** Ativa (registra) o número do WhatsApp depois do SMS — botão em
+ *  Configurações, pra não depender de ninguém rodar isso no computador. */
+export async function ativarNumeroWhatsApp(pin: string): Promise<Resultado> {
+  await exigirAdmin();
+  if (!/^\d{6}$/.test(pin)) return { ok: false, erro: "O PIN precisa ter exatamente 6 números." };
+  const status = await statusNumeroWhatsApp();
+  if (status && !status.verificado) return { ok: false, erro: "O número ainda não foi verificado. Confirme primeiro o código do SMS no Gerenciador do WhatsApp." };
+  const r = await registrarNumeroWhatsApp(pin);
+  if (!r.ok) return { ok: false, erro: `A Meta não aceitou: ${r.erro}` };
+  revalidatePath("/configuracoes");
+  return { ok: true };
 }

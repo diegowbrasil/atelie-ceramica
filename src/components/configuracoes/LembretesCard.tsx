@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import {
-  salvarConfigLembretes, previaLembretes, enviarTesteAgora, marcarRespostasComoLidas, type PainelLembretes, type RespostaAluno,
+  salvarConfigLembretes, previaLembretes, enviarTesteAgora, marcarRespostasComoLidas, ativarNumeroWhatsApp, type PainelLembretes, type RespostaAluno,
 } from "@/lib/actions/lembretes";
 import type { LembretePlanejado } from "@/lib/lembretesServidor";
 import { hojeNoAtelie } from "@/lib/lembretes";
@@ -108,7 +108,7 @@ export function LembretesCard({ painel }: { painel: PainelLembretes }) {
           <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
             <MessageCircle size={15} /> Lembretes por WhatsApp
           </h2>
-          <p className="text-xs text-ink-soft">Aula: no próprio dia, por volta das 8h. Oficina: na véspera, no mesmo horário.</p>
+          <p className="text-xs text-ink-soft">Aula: 3 horas antes (nunca antes das 7h). Oficina: na véspera, às 10h.</p>
         </div>
         <Badge tone={BADGE_MODO[painel.modo].tone} className="shrink-0">{BADGE_MODO[painel.modo].label}</Badge>
       </div>
@@ -119,6 +119,8 @@ export function LembretesCard({ painel }: { painel: PainelLembretes }) {
             Ainda falta instalar os lembretes no banco de dados. A prévia abaixo já funciona; o resto liga depois disso.
           </p>
         )}
+
+        {painel.apiConfigurada && <AtivarNumero numero={painel.numero} />}
 
         <ul className="space-y-1.5 text-sm">
           <ItemConfig ok={painel.apiConfigurada} label="Conta do WhatsApp (Meta)" okLabel="Conectada" />
@@ -382,5 +384,69 @@ function ItemConfig({ ok, label, okLabel }: { ok: boolean; label: string; okLabe
         {ok ? okLabel : "Falta configurar"}
       </span>
     </li>
+  );
+}
+
+/** Último passo da configuração do número (2026-12-03): depois do SMS na
+ *  Meta, registrar com um PIN de 6 dígitos — feito por aqui pra dar pra
+ *  fazer pelo celular, sem depender de ninguém no computador. */
+function AtivarNumero({ numero }: { numero: PainelLembretes["numero"] }) {
+  const router = useRouter();
+  const [pin, setPin] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [feito, setFeito] = useState(false);
+
+  if (numero?.conectado || feito) {
+    return (
+      <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+        Número {numero?.numero ?? ""} ativo no WhatsApp ✅ Mande um &quot;oi&quot; do seu celular pra testar o menu.
+      </p>
+    );
+  }
+
+  async function ativar() {
+    setEnviando(true);
+    setErro(null);
+    try {
+      const r = await ativarNumeroWhatsApp(pin);
+      if (!r.ok) return setErro(r.erro);
+      setFeito(true);
+      router.refresh();
+    } catch (e) {
+      setErro(mensagemDeErro(e, "Não deu pra ativar. Tenta de novo."));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="mb-1 font-medium">Ativar o número do WhatsApp</p>
+      {numero && !numero.verificado ? (
+        <p className="text-xs">
+          Primeiro confirme o código do SMS no Gerenciador do WhatsApp (business.facebook.com/wa/manage/phone-numbers). Depois volte aqui e atualize a página.
+        </p>
+      ) : (
+        <>
+          <p className="mb-2 text-xs">Escolha um PIN de 6 números e anote: a Meta pode pedir de novo um dia.</p>
+          <div className="flex gap-2">
+            <input
+              inputMode="numeric"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+              placeholder="000000"
+              aria-label="PIN de 6 números"
+              className="w-28 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm tracking-widest outline-none focus:border-ink"
+            />
+            <button onClick={ativar} disabled={enviando || pin.length !== 6} className="flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60">
+              {enviando ? "Ativando…" : "Ativar número"}
+            </button>
+          </div>
+        </>
+      )}
+      {erro && <p className="mt-2 text-xs text-rose-700">{erro}</p>}
+    </div>
   );
 }

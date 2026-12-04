@@ -202,6 +202,55 @@ export function enviarTextoWhatsApp(para: string, texto: string): Promise<Result
   return postarMensagemWhatsApp({ to: para, type: "text", text: { body: texto } });
 }
 
+export interface StatusNumero {
+  verificado: boolean;
+  conectado: boolean;
+  numero: string | null;
+}
+
+/** Situação do número na Meta, pra tela de Configurações. null = sem conta configurada ou falha. */
+export async function statusNumeroWhatsApp(): Promise<StatusNumero | null> {
+  const token = process.env.WHATSAPP_TOKEN;
+  const numeroId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!token || !numeroId) return null;
+  const base = process.env.WHATSAPP_API_BASE ?? "https://graph.facebook.com";
+  try {
+    const r = await fetch(`${base}/${VERSAO_API_META}/${numeroId}?fields=display_phone_number,code_verification_status,status`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    });
+    const d = (await r.json().catch(() => null)) as { display_phone_number?: string; code_verification_status?: string; status?: string } | null;
+    if (!r.ok || !d) return null;
+    return { verificado: d.code_verification_status === "VERIFIED", conectado: d.status === "CONNECTED", numero: d.display_phone_number ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/** Registra o número na API (último passo depois do SMS): é o que o faz
+ *  passar a existir no WhatsApp. O PIN vira a verificação em duas etapas
+ *  do número — a Meta pede o mesmo PIN se precisar registrar de novo. */
+export async function registrarNumeroWhatsApp(pin: string): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const token = process.env.WHATSAPP_TOKEN;
+  const numeroId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!token || !numeroId) return { ok: false, erro: "A conta do WhatsApp (Meta) ainda não foi configurada." };
+  const base = process.env.WHATSAPP_API_BASE ?? "https://graph.facebook.com";
+  try {
+    const r = await fetch(`${base}/${VERSAO_API_META}/${numeroId}/register`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", pin }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const d = (await r.json().catch(() => null)) as { success?: boolean; error?: { message?: string; error_user_msg?: string } } | null;
+    if (r.ok && d?.success) return { ok: true };
+    return { ok: false, erro: d?.error?.error_user_msg ?? d?.error?.message ?? `A Meta respondeu com erro ${r.status}.` };
+  } catch (e) {
+    return { ok: false, erro: e instanceof Error ? e.message : "Falha de rede ao falar com a Meta." };
+  }
+}
+
 /** Baixa uma foto/arquivo que a pessoa mandou (comprovante). A Meta dá
  *  primeiro a URL temporária pelo id da mídia, e a URL também exige o token. */
 export async function baixarMidiaWhatsApp(mediaId: string): Promise<{ ok: true; bytes: ArrayBuffer; mime: string } | { ok: false; erro: string }> {
