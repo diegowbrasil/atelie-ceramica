@@ -148,7 +148,8 @@ export async function respostaMenu(id: string, alunoId: string | null, telefone:
     const partes = [
       "🗓️ *Turmas regulares*\nAulas semanais de cerâmica, em turma fixa.",
       `*Horários e vagas*\n${linhas.join("\n") || "Nenhuma turma cadastrada no momento."}`,
-      `💳 *Valores*\n${valoresAulas}\n${pix}`,
+      // Valores só como informação, sem Pix (2026-12-04, pedido do Diego).
+      `💳 *Valores*\n${valoresAulas}`,
       config.textos.turmasComoFunciona ? `📖 *Como funciona*\n${config.textos.turmasComoFunciona}` : null,
       config.textos.turmasOQueLevar ? `🎒 *O que levar*\n${config.textos.turmasOQueLevar}` : null,
       `Pra entrar numa turma, fala com a Hanna: ${falarHanna}`,
