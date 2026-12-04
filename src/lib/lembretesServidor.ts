@@ -183,9 +183,14 @@ export function enviarModeloWhatsApp(para: string, tipo: TipoLembrete, parametro
       components: [
         { type: "body", parameters: parametros.map((text) => ({ type: "text", text })) },
         // Payload fixo em cada botão: o webhook reconhece a resposta sem
-        // depender do texto do botão.
-        { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: PAYLOAD_BOTAO.sim }] },
-        { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: PAYLOAD_BOTAO.nao }] },
+        // depender do texto do botão. Modelo sem botões (oficina) não
+        // pode receber esses componentes, senão a Meta recusa o envio.
+        ...(MODELOS[tipo].botoes
+          ? [
+              { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: PAYLOAD_BOTAO.sim }] },
+              { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: PAYLOAD_BOTAO.nao }] },
+            ]
+          : []),
       ],
     },
   });

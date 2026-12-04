@@ -7,7 +7,7 @@ import { normalizarTelefoneE164 } from "@/lib/telefone";
 // Mudar um texto = mudar aqui E criar o modelo de novo na Meta.
 // Tom seco de "aviso de compromisso" de propósito (2026-12-03): com
 // saudação e emoji a Meta classificou como Marketing (~9x mais caro).
-export const MODELOS = {
+export const MODELOS: Record<"aula" | "oficina", { nome: string; corpo: string; botoes: { sim: string; nao: string } | null }> = {
   aula: {
     nome: "lembrete_aula",
     corpo: "Olá, {{1}}. Lembrete da sua aula de cerâmica agendada para hoje ({{2}}), das {{3}}. Confirme sua presença pelos botões abaixo.",
@@ -16,11 +16,14 @@ export const MODELOS = {
     botoes: { sim: "Vou sim", nao: "Não vou hoje" },
   },
   oficina: {
-    nome: "lembrete_oficina",
-    corpo: "Olá, {{1}}. Lembrete da sua inscrição na oficina {{2}}, amanhã às {{3}}. Confirme sua presença pelos botões abaixo.",
-    botoes: { sim: "Estarei lá", nao: "Não vou poder" },
+    // Só aviso, sem botões (2026-12-03, Diego: "só um aviso, sem a opção
+    // de ir ou não"). Nome novo porque a Meta não reaproveita o nome de
+    // um modelo excluído logo em seguida.
+    nome: "lembrete_oficina_aviso",
+    corpo: "Olá, {{1}}. Lembrete da sua inscrição na oficina {{2}}, amanhã às {{3}}, no Ateliê MTCST (Av. Nossa Senhora de Fátima, 6-30).",
+    botoes: null,
   },
-} as const;
+};
 
 /** O que volta no webhook quando o aluno toca num botão do lembrete. */
 export const PAYLOAD_BOTAO = { sim: "lembrete_sim", nao: "lembrete_nao" } as const;

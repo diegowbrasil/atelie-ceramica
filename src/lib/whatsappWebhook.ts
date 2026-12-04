@@ -48,7 +48,7 @@ export interface EventoWebhookWhatsApp {
   }[];
 }
 
-const TEXTOS_NAO = new Set<string>([MODELOS.aula.botoes.nao, MODELOS.oficina.botoes.nao]);
+const TEXTOS_NAO = new Set<string>([MODELOS.aula.botoes?.nao, MODELOS.oficina.botoes?.nao].filter((t): t is string => !!t));
 
 const CONFIRMACAO_PEDIDO =
   "Anotado! ✍️ A Hanna vai ver seu pedido e te responde pelo WhatsApp dela, (14) 99725-7052. Se quiser mandar mais detalhes, é só continuar escrevendo aqui.";
