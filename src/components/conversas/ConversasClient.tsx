@@ -1,0 +1,257 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Download, Search, MessageCircle } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { Avatar } from "@/components/ui/Avatar";
+import { cn } from "@/lib/utils";
+import { TEMAS } from "@/lib/temasWhatsapp";
+import { marcarConversaLida, type ContatoConversa, type MensagemConversa } from "@/lib/actions/conversas";
+
+// Conversas do número de avisos (2026-12-08, pedido do Diego): lista de
+// pessoas, a conversa completa de cada uma (o que ela mandou e o que o
+// número respondeu) e "Baixar planilha" filtrando por tema e/ou pessoa.
+
+interface Props {
+  mensagens: MensagemConversa[];
+  contatos: ContatoConversa[];
+  historicoCompleto: boolean;
+}
+
+/** Ordem dos filtros de tema (o "menu" em si não é assunto de conversa). */
+const ORDEM_TEMAS = ["encomenda", "turmas", "oficinas", "pacote", "lembrete", "acompanhamento", "endereco", "hanna", "outros"];
+
+export function ConversasClient({ mensagens: iniciais, contatos, historicoCompleto }: Props) {
+  const [mensagens, setMensagens] = useState(iniciais);
+  const [tema, setTema] = useState<string | null>(null);
+  const [busca, setBusca] = useState("");
+  const [aberto, setAberto] = useState<string | null>(null);
+
+  useEffect(() => setMensagens(iniciais), [iniciais]);
+
+  const contatoPorChave = useMemo(() => new Map(contatos.map((c) => [c.chave, c])), [contatos]);
+
+  // Uma linha por pessoa, a conversa mais recente primeiro.
+  const lista = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    const termoDigitos = termo.replace(/\D/g, "");
+    const porChave = new Map<string, MensagemConversa[]>();
+    for (const m of mensagens) porChave.set(m.chave, [...(porChave.get(m.chave) ?? []), m]);
+    return [...porChave.entries()]
+      .map(([k, msgs]) => {
+        const c = contatoPorChave.get(k)!;
+        return {
+          contato: c,
+          ultima: msgs[msgs.length - 1],
+          naoLidas: msgs.filter((m) => m.direcao === "recebida" && !m.lida).length,
+          temas: new Set(msgs.map((m) => m.tema)),
+          textoTodo: msgs.map((m) => m.texto.toLowerCase()).join(" "),
+        };
+      })
+      .filter((l) => !tema || l.temas.has(tema))
+      .filter(
+        (l) =>
+          !termo ||
+          (l.contato.nome ?? "").toLowerCase().includes(termo) ||
+          (termoDigitos.length >= 3 && l.contato.telefone.includes(termoDigitos)) ||
+          l.textoTodo.includes(termo)
+      )
+      .sort((a, b) => b.ultima.quando.localeCompare(a.ultima.quando));
+  }, [mensagens, contatoPorChave, tema, busca]);
+
+  const temasPresentes = useMemo(() => {
+    const presentes = new Set(mensagens.map((m) => m.tema));
+    return ORDEM_TEMAS.filter((t) => presentes.has(t));
+  }, [mensagens]);
+
+  const contatoAberto = aberto ? contatoPorChave.get(aberto) ?? null : null;
+  const conversa = useMemo(() => (aberto ? mensagens.filter((m) => m.chave === aberto) : []), [mensagens, aberto]);
+
+  // Abre no fim, nas mensagens mais recentes (igual ao WhatsApp).
+  const fimRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const el = fimRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [aberto]);
+
+  async function abrir(k: string) {
+    setAberto(k);
+    const ids = mensagens.filter((m) => m.chave === k && m.direcao === "recebida" && !m.lida).map((m) => m.id);
+    if (ids.length === 0) return;
+    setMensagens((ms) => ms.map((m) => (ids.includes(m.id) ? { ...m, lida: true } : m)));
+    await marcarConversaLida(ids);
+  }
+
+  /** Planilha (CSV que o Excel e o Google Planilhas abrem): respeita o tema
+   *  escolhido e, com uma conversa aberta, só essa pessoa. */
+  function baixarPlanilha() {
+    const chaves = new Set(contatoAberto ? [contatoAberto.chave] : lista.map((l) => l.contato.chave));
+    const linhas = mensagens.filter((m) => chaves.has(m.chave) && (!tema || m.tema === tema));
+    const cel = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = [
+      ["Data", "Hora", "Nome", "Telefone", "Aluno", "Quem mandou", "Tema", "Mensagem"].map(cel).join(";"),
+      ...linhas.map((m) => {
+        const c = contatoPorChave.get(m.chave);
+        return [m.data, m.hora, c?.nome ?? "", c?.telefoneFormatado ?? m.telefone, c?.ehAluno ? "Sim" : "Não", m.direcao === "recebida" ? "Pessoa" : "Atelier", TEMAS[m.tema] ?? m.tema, m.texto]
+          .map(cel)
+          .join(";");
+      }),
+    ].join("\r\n");
+    const slug = (t: string | undefined) => t?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const partes = ["conversas-whatsapp", slug(tema ? TEMAS[tema] : undefined), slug(contatoAberto?.nome?.split(" ")[0]), new Date().toISOString().slice(0, 10)].filter(Boolean);
+    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${partes.join("-")}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 pb-24 pt-6 md:px-8 md:pb-10">
+      <h1 className="mb-1 font-display text-2xl uppercase tracking-wide text-ink">Conversas</h1>
+      <p className="mb-4 text-sm text-ink-soft">Tudo o que chega e sai pelo número de avisos do WhatsApp.</p>
+
+      {!historicoCompleto && (
+        <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          Por enquanto aparecem só as mensagens que as pessoas mandaram. As respostas do atelier passam a aparecer depois que o SQL de 08/12 for rodado no Supabase.
+        </p>
+      )}
+
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+        <label className="relative min-w-0 flex-1">
+          <span className="sr-only">Buscar por nome, telefone ou texto</span>
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden="true" />
+          <input
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar por nome, telefone ou texto"
+            className="w-full border border-line bg-white py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-ink-soft focus:border-ink-soft focus:outline-none"
+          />
+        </label>
+        <button
+          onClick={baixarPlanilha}
+          disabled={mensagens.length === 0}
+          className="flex shrink-0 items-center justify-center gap-2 border border-line bg-white px-4 py-2.5 text-sm font-medium text-ink hover:bg-cream disabled:opacity-50"
+        >
+          <Download size={16} aria-hidden="true" />
+          {contatoAberto ? "Baixar planilha desta conversa" : "Baixar planilha"}
+        </button>
+      </div>
+
+      {temasPresentes.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por tema">
+          {[null, ...temasPresentes].map((t) => (
+            <button
+              key={t ?? "todos"}
+              onClick={() => setTema(t)}
+              aria-pressed={tema === t}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-xs font-medium",
+                tema === t ? "border-accent bg-accent text-white" : "border-line bg-white text-ink-soft hover:text-ink"
+              )}
+            >
+              {t ? TEMAS[t] : "Todos"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {mensagens.length === 0 ? (
+        <Card className="flex flex-col items-center gap-2 p-8 text-center">
+          <MessageCircle size={24} className="text-ink-soft" aria-hidden="true" />
+          <p className="text-sm font-medium text-ink">Nenhuma conversa ainda</p>
+          <p className="max-w-sm text-sm text-ink-soft">Quando alguém escrever pro número de avisos, a conversa aparece aqui, com as respostas automáticas do menu.</p>
+        </Card>
+      ) : (
+        <div className="grid min-w-0 gap-3 md:grid-cols-[300px_minmax(0,1fr)]">
+          {/* Lista de pessoas: no celular some quando uma conversa está aberta. */}
+          <Card className={cn("overflow-hidden", contatoAberto && "hidden md:block")}>
+            {lista.length === 0 ? (
+              <p className="p-4 text-sm text-ink-soft">Nenhuma conversa com esse filtro.</p>
+            ) : (
+              <ul className="divide-y divide-line md:max-h-[70vh] md:overflow-y-auto">
+                {lista.map(({ contato, ultima, naoLidas }) => (
+                  <li key={contato.chave}>
+                    <button
+                      onClick={() => abrir(contato.chave)}
+                      className={cn("flex w-full items-start gap-3 rounded-none p-3 text-left hover:bg-cream", aberto === contato.chave && "bg-cream")}
+                    >
+                      <Avatar nome={contato.nome ?? contato.telefoneFormatado} size={36} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className={cn("truncate text-sm text-ink", naoLidas > 0 ? "font-semibold" : "font-medium")}>{contato.nome ?? contato.telefoneFormatado}</span>
+                          <span className="shrink-0 text-xs text-ink-soft">{ultima.data.slice(0, 5)}</span>
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">
+                            {ultima.direcao === "enviada" ? "Atelier: " : ""}
+                            {ultima.texto.split("\n")[0]}
+                          </span>
+                          {naoLidas > 0 && (
+                            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{naoLidas}</span>
+                          )}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          {contatoAberto ? (
+            <Card className="flex min-w-0 flex-col overflow-hidden">
+              <div className="flex items-center gap-3 border-b border-line p-3">
+                <button onClick={() => setAberto(null)} className="p-1 text-ink-soft hover:text-ink md:hidden" aria-label="Voltar pra lista">
+                  <ArrowLeft size={18} />
+                </button>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-ink">{contatoAberto.nome ?? contatoAberto.telefoneFormatado}</span>
+                  <span className="block text-xs text-ink-soft">
+                    {contatoAberto.telefoneFormatado}
+                    {contatoAberto.ehAluno ? " · aluno(a)" : ""}
+                  </span>
+                </span>
+                <a
+                  href={`https://wa.me/${contatoAberto.telefone}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 text-xs font-medium text-accent hover:underline"
+                >
+                  Responder pelo seu WhatsApp
+                </a>
+              </div>
+              <ol ref={fimRef} className="flex flex-col gap-2 bg-cream/60 p-3 md:max-h-[62vh] md:overflow-y-auto">
+                {conversa.map((m, i) => {
+                  const novoDia = i === 0 || conversa[i - 1].data !== m.data;
+                  const foraDoFiltro = !!tema && m.tema !== tema;
+                  return (
+                    <li key={m.id} className="flex flex-col">
+                      {novoDia && <span className="my-1 self-center rounded-full bg-white px-2.5 py-0.5 text-xs text-ink-soft">{m.data}</span>}
+                      <div
+                        className={cn(
+                          "max-w-[85%] rounded-2xl px-3 py-2 text-sm text-ink",
+                          m.direcao === "recebida" ? "self-start border border-line bg-white" : "self-end bg-accent-soft",
+                          foraDoFiltro && "opacity-60"
+                        )}
+                      >
+                        <p className="whitespace-pre-wrap break-words">{m.texto}</p>
+                        <p className="mt-1 text-right text-[11px] text-ink-soft">
+                          {TEMAS[m.tema] && m.tema !== "outros" && m.tema !== "menu" ? `${TEMAS[m.tema]} · ` : ""}
+                          {m.hora}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </Card>
+          ) : (
+            <Card className="hidden items-center justify-center p-8 text-sm text-ink-soft md:flex">Escolha uma conversa pra ver as mensagens.</Card>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

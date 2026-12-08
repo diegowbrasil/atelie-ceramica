@@ -3,6 +3,7 @@ import {
   MODELOS, PAYLOAD_BOTAO, DIA_NOME, quantidadeParametros, horaEnvioAula, HORA_LEMBRETE_OFICINA, renderizarModelo, limparParametro, primeiroNome, diaDaSemana, somarDias, telefoneParaWhatsApp, type TipoLembrete,
 } from "@/lib/lembretes";
 import type { LembretesModo } from "@/types/database";
+import { textoDaMensagem } from "@/lib/temasWhatsapp";
 
 // Só pode ser importado por código de servidor (Route Handler e Server
 // Actions) — usa service_role. Sem "use server" de propósito: com ele,
@@ -149,7 +150,28 @@ export function whatsappConfigurado(): boolean {
 
 type ResultadoEnvio = { ok: true; id: string } | { ok: false; erro: string };
 
-async function postarMensagemWhatsApp(mensagem: Record<string, unknown>): Promise<ResultadoEnvio> {
+/** O que vai pro histórico de conversas (`whatsapp_enviadas`). Sem
+ *  `texto`, sai do próprio corpo da mensagem (textoDaMensagem). */
+type Registro = { assunto?: string | null; texto?: string; tipo?: string };
+
+/** Guarda o que foi enviado. Nunca atrapalha o envio: se a tabela ainda
+ *  não existir (SQL de 2026-12-08 não rodado), só não registra. */
+async function registrarEnviada(mensagem: Record<string, unknown>, id: string, registro?: Registro) {
+  try {
+    const auto = textoDaMensagem(mensagem);
+    await createAdminClient().from("whatsapp_enviadas").insert({
+      telefone: String(mensagem.to ?? ""),
+      texto: registro?.texto ?? auto.texto,
+      tipo: registro?.tipo ?? auto.tipo,
+      assunto: registro?.assunto ?? null,
+      whatsapp_message_id: id,
+    });
+  } catch {
+    // sem registro, mas a mensagem já foi
+  }
+}
+
+async function postarMensagemWhatsApp(mensagem: Record<string, unknown>, registro?: Registro): Promise<ResultadoEnvio> {
   const token = process.env.WHATSAPP_TOKEN;
   const numeroId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   if (!token || !numeroId) return { ok: false, erro: "A conta do WhatsApp (Meta) ainda não foi configurada." };
@@ -167,13 +189,17 @@ async function postarMensagemWhatsApp(mensagem: Record<string, unknown>): Promis
     const corpo = (await resposta.json().catch(() => null)) as { error?: { message?: string }; messages?: { id?: string }[] } | null;
     if (!resposta.ok) return { ok: false, erro: corpo?.error?.message ?? `A Meta respondeu com erro ${resposta.status}.` };
     const id = corpo?.messages?.[0]?.id;
-    return id ? { ok: true, id } : { ok: false, erro: "A Meta não devolveu o id da mensagem." };
+    if (!id) return { ok: false, erro: "A Meta não devolveu o id da mensagem." };
+    await registrarEnviada(mensagem, id, registro);
+    return { ok: true, id };
   } catch (e) {
     return { ok: false, erro: e instanceof Error ? e.message : "Falha de rede ao falar com a Meta." };
   }
 }
 
 export function enviarModeloWhatsApp(para: string, tipo: TipoLembrete, parametros: string[]): Promise<ResultadoEnvio> {
+  const botoes = MODELOS[tipo].botoes;
+  const texto = renderizarModelo(tipo, parametros) + (botoes ? `\n\n[Botões: ${botoes.sim} · ${botoes.nao}]` : "");
   return postarMensagemWhatsApp({
     to: para,
     type: "template",
@@ -195,13 +221,13 @@ export function enviarModeloWhatsApp(para: string, tipo: TipoLembrete, parametro
           : []),
       ],
     },
-  });
+  }, { texto, tipo: "lembrete", assunto: "lembrete" });
 }
 
 /** Texto livre — a Meta só aceita isso em até 24h depois da última
  *  mensagem que a pessoa mandou (fora disso, só modelo aprovado). */
-export function enviarTextoWhatsApp(para: string, texto: string): Promise<ResultadoEnvio> {
-  return postarMensagemWhatsApp({ to: para, type: "text", text: { body: texto } });
+export function enviarTextoWhatsApp(para: string, texto: string, assunto?: string | null): Promise<ResultadoEnvio> {
+  return postarMensagemWhatsApp({ to: para, type: "text", text: { body: texto } }, { assunto });
 }
 
 export interface StatusNumero {
@@ -272,8 +298,8 @@ export async function baixarMidiaWhatsApp(mediaId: string): Promise<{ ok: true; 
 }
 
 /** Mensagem interativa (menu de lista) — mesma regra das 24h do texto livre. */
-export function enviarInterativoWhatsApp(para: string, mensagem: Record<string, unknown>): Promise<ResultadoEnvio> {
-  return postarMensagemWhatsApp({ to: para, ...mensagem });
+export function enviarInterativoWhatsApp(para: string, mensagem: Record<string, unknown>, assunto?: string | null): Promise<ResultadoEnvio> {
+  return postarMensagemWhatsApp({ to: para, ...mensagem }, { assunto });
 }
 
 export interface ResumoExecucao {
@@ -309,9 +335,9 @@ export async function executarLembretesDoDia(dataISO: string, agora: string): Pr
 
   if (modo === "teste") {
     // Teste não fica registrado (não tem como impedir repetição), então só
-    // manda na rodada das 8h00 (o agendador roda a cada 30 min) — senão o
-    // número de teste receberia várias vezes por dia.
-    if (agora < "08:00" || agora >= "08:30") return resumo;
+    // manda na rodada das 8h00 (o agendador roda a cada 10 min desde
+    // 2026-12-08) — senão o número de teste receberia várias vezes por dia.
+    if (agora < "08:00" || agora >= "08:10") return resumo;
     const destino = telefoneParaWhatsApp(config?.numero_teste);
     if (!destino) throw new Error("Modo teste ligado sem um número de teste válido.");
     for (const l of enviaveis.slice(0, LIMITE_MODO_TESTE)) {

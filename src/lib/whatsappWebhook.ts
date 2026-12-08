@@ -2,15 +2,19 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarTextoWhatsApp, enviarInterativoWhatsApp, baixarMidiaWhatsApp } from "@/lib/lembretesServidor";
 import { mensagemMenu, respostaMenu, ehIdMenu } from "@/lib/whatsappMenu";
 import { telefoneParaWhatsApp, primeiroNome, PAYLOAD_BOTAO, MODELOS } from "@/lib/lembretes";
+import { temaDaOpcao } from "@/lib/temasWhatsapp";
 
 // Só pra código de servidor (usa service_role). Processa o que a Meta
 // manda pro webhook: respostas dos alunos (guarda + responde
 // automaticamente) e avisos de lembrete NÃO entregue.
 
-// Quem escreve recebe o menu (whatsappMenu.ts) no máximo uma vez a cada
-// 30 min — senão cada mensagem de uma conversa ganharia um menu novo. Dá
-// pra pedir de novo a qualquer hora escrevendo "menu" ou "oi".
-const INTERVALO_MENU_MS = 30 * 60 * 1000;
+// Toda mensagem escrita recebe o menu (2026-12-08, Diego: "sempre q a
+// pessoa mandar msg qro q mostre o menu") — só não repete se já mandou o
+// menu nos últimos 2 min, pra quem escreve várias linhas seguidas não
+// ganhar um menu por linha. "menu"/"oi" trazem o menu sempre.
+const INTERVALO_MENU_MS = 2 * 60 * 1000;
+/** Janela pra uma mensagem escrita herdar o tema da opção do menu. */
+const JANELA_TEMA_MS = 30 * 60 * 1000;
 const PEDE_MENU = /^\s*(menu|oi+|ol[aá]|op[cç][oõ]es|bom dia|boa tarde|boa noite)(\s|[!?.,]|$)/i;
 
 interface MensagemRecebida {
@@ -74,18 +78,18 @@ async function receberComprovante(admin: ReturnType<typeof createAdminClient>, m
 
   const arquivo = await baixarMidiaWhatsApp(midia.id);
   if (!arquivo.ok) {
-    await enviarTextoWhatsApp(m.from, "Não consegui abrir o comprovante. Pode mandar de novo, de preferência como foto?");
+    await enviarTextoWhatsApp(m.from, "Não consegui abrir o comprovante. Pode mandar de novo, de preferência como foto?", "pagamento");
     return true;
   }
   // Mesma pasta por aluno das policies do bucket `comprovantes`.
   const caminho = `${pedido.aluno_id}/whatsapp-${Date.now()}.${EXTENSAO[arquivo.mime] ?? "bin"}`;
   const { error: eUpload } = await admin.storage.from("comprovantes").upload(caminho, arquivo.bytes, { contentType: arquivo.mime });
   if (eUpload) {
-    await enviarTextoWhatsApp(m.from, "Não consegui guardar o comprovante. Pode mandar de novo daqui a pouco?");
+    await enviarTextoWhatsApp(m.from, "Não consegui guardar o comprovante. Pode mandar de novo daqui a pouco?", "pagamento");
     return true;
   }
   await admin.from("renovacoes_whatsapp").update({ status: "aguardando_conferencia", comprovante_path: caminho }).eq("id", pedido.id);
-  await enviarTextoWhatsApp(m.from, "Recebi o comprovante! 🙌 A Hanna vai conferir e eu te aviso aqui assim que ela confirmar.");
+  await enviarTextoWhatsApp(m.from, "Recebi o comprovante! 🙌 A Hanna vai conferir e eu te aviso aqui assim que ela confirmar.", "pagamento");
   return true;
 }
 
@@ -139,6 +143,33 @@ async function registrarRespostaBotao(admin: ReturnType<typeof createAdminClient
 
   const nome = primeiroNome(lembrete.nome);
   return naoVou ? `Tudo bem, ${nome}! Já avisei a Hanna que você não vem. 💛` : `Oba, ${nome}! Te esperamos. 🏺`;
+}
+
+/** Tema de uma mensagem escrita: lembrete recebido nas últimas 6h (a
+ *  pessoa respondendo ao lembrete por texto) ou a última opção do menu
+ *  escolhida nos últimos 30 min. null = dúvida solta. */
+async function temaDoContexto(admin: ReturnType<typeof createAdminClient>, telefone: string): Promise<string | null> {
+  const variantes = [...new Set([telefone, chaveTelefone(telefone), telefone.length === 12 ? telefone.slice(0, 4) + "9" + telefone.slice(4) : telefone])];
+  const { data: lembrete } = await admin
+    .from("whatsapp_enviadas")
+    .select("id")
+    .in("telefone", variantes)
+    .eq("assunto", "lembrete")
+    .gte("enviada_em", new Date(Date.now() - 6 * 3600 * 1000).toISOString())
+    .limit(1);
+  if (lembrete?.length) return "lembrete";
+  const { data: escolha } = await admin
+    .from("whatsapp_respostas")
+    .select("assunto")
+    .eq("telefone", telefone)
+    .eq("tipo", "interactive")
+    .not("assunto", "is", null)
+    .gte("recebida_em", new Date(Date.now() - JANELA_TEMA_MS).toISOString())
+    .order("recebida_em", { ascending: false })
+    .limit(1);
+  const ultimo = escolha?.[0]?.assunto ?? null;
+  // "encomenda_inicio" abriria um pedido de peça — esse caso já é tratado antes.
+  return ultimo && ultimo !== "encomenda_inicio" ? ultimo : null;
 }
 
 /** O WhatsApp às vezes identifica celular brasileiro antigo SEM o nono
@@ -205,8 +236,8 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
       // pra Hanna responder.
       const agradecimento = await registrarRespostaBotao(admin, m);
       if (agradecimento) {
-        await enviarTextoWhatsApp(m.from, agradecimento);
-        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true }).eq("id", inserida[0].id);
+        await enviarTextoWhatsApp(m.from, agradecimento, "lembrete");
+        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true, assunto: "lembrete" }).eq("id", inserida[0].id);
         continue;
       }
 
@@ -217,11 +248,11 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
       const opcao = m.interactive?.list_reply?.id ?? m.interactive?.button_reply?.id;
       if (m.type === "interactive" && ehIdMenu(opcao)) {
         const r = await respostaMenu(opcao, alunoId, m.from);
-        if (r.tipo === "lista") await enviarInterativoWhatsApp(m.from, r.mensagem);
-        else await enviarTextoWhatsApp(m.from, r.texto);
-        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true }).eq("id", inserida[0].id);
-        // Separado: `assunto` só existe depois do SQL de 2026-12-03.
-        if (r.tipo === "texto" && r.assunto) await admin.from("whatsapp_respostas").update({ assunto: r.assunto }).eq("id", inserida[0].id);
+        // Tema da conversa (2026-12-08): marca a escolha e a resposta.
+        const tema = (r.tipo === "texto" && r.assunto) || temaDaOpcao(opcao);
+        if (r.tipo === "lista") await enviarInterativoWhatsApp(m.from, r.mensagem, tema);
+        else await enviarTextoWhatsApp(m.from, r.texto, tema);
+        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true, assunto: tema }).eq("id", inserida[0].id);
         continue;
       }
 
@@ -229,7 +260,7 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
       // guarda no bucket e deixa pra Hanna conferir. Nada muda em pacote ou
       // cobrança até ela confirmar no app.
       if ((m.type === "image" || m.type === "document") && (await receberComprovante(admin, m))) {
-        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true }).eq("id", inserida[0].id);
+        await admin.from("whatsapp_respostas").update({ lida: true, resposta_automatica_enviada: true, assunto: "pagamento" }).eq("id", inserida[0].id);
         continue;
       }
 
@@ -247,25 +278,31 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
           .eq("resposta_automatica_enviada", true)
           .gte("recebida_em", pedidoDesde);
         if ((jaConfirmou ?? 0) === 0) {
-          const envio = await enviarTextoWhatsApp(m.from, CONFIRMACAO_PEDIDO);
+          const envio = await enviarTextoWhatsApp(m.from, CONFIRMACAO_PEDIDO, "encomenda");
           if (envio.ok) await admin.from("whatsapp_respostas").update({ resposta_automatica_enviada: true }).eq("id", inserida[0].id);
         }
         continue;
       }
 
-      // Qualquer outra mensagem: manda o menu, salvo se já mandou há pouco.
-      // A mensagem continua como não lida — pode ser uma dúvida de verdade,
-      // e a Hanna vê em Configurações.
-      const desde = new Date(Date.now() - INTERVALO_MENU_MS).toISOString();
-      const { count } = await admin
-        .from("whatsapp_respostas")
-        .select("id", { count: "exact", head: true })
-        .eq("telefone", m.from)
-        .eq("resposta_automatica_enviada", true)
-        .gte("recebida_em", desde);
-      if ((count ?? 0) > 0 && !PEDE_MENU.test(m.text?.body ?? "")) continue;
+      // Texto solto herda o tema do que a pessoa estava vendo (2026-12-08):
+      // ex. tocou em Oficinas e escreveu "tem vaga dia 12?" → Oficinas.
+      const tema = await temaDoContexto(admin, m.from);
+      if (tema) await admin.from("whatsapp_respostas").update({ assunto: tema }).eq("id", inserida[0].id);
 
-      const envio = await enviarInterativoWhatsApp(m.from, mensagemMenu());
+      // Qualquer outra mensagem: manda o menu, salvo se o próprio menu
+      // acabou de ir (várias linhas seguidas). A mensagem continua como não
+      // lida — pode ser uma dúvida de verdade, e a Hanna vê em Conversas.
+      const desde = new Date(Date.now() - INTERVALO_MENU_MS).toISOString();
+      const { data: menuRecente } = await admin
+        .from("whatsapp_enviadas")
+        .select("id")
+        .eq("telefone", m.from)
+        .eq("assunto", "menu")
+        .gte("enviada_em", desde)
+        .limit(1);
+      if (menuRecente?.length && !PEDE_MENU.test(m.text?.body ?? "")) continue;
+
+      const envio = await enviarInterativoWhatsApp(m.from, mensagemMenu(), "menu");
       if (envio.ok) await admin.from("whatsapp_respostas").update({ resposta_automatica_enviada: true }).eq("id", inserida[0].id);
     }
   }

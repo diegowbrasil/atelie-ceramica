@@ -267,6 +267,17 @@ export interface WhatsappResposta {
   assunto?: string | null;
 }
 
+/** O que o número de avisos mandou (2026-12-08) — ver whatsapp_enviadas no schema. */
+export interface WhatsappEnviada {
+  id: string;
+  telefone: string;
+  texto: string;
+  tipo: string;
+  assunto: string | null;
+  whatsapp_message_id: string | null;
+  enviada_em: string;
+}
+
 export interface RenovacaoWhatsapp {
   id: string;
   aluno_id: string;
@@ -343,6 +354,7 @@ export interface Database {
       lembretes_config: { Row: Prettify<LembretesConfig>; Insert: Prettify<Partial<LembretesConfig>>; Update: Prettify<Partial<LembretesConfig>>; Relationships: [] };
       lembretes_enviados: { Row: Prettify<LembreteEnviado>; Insert: Prettify<Partial<LembreteEnviado>>; Update: Prettify<Partial<LembreteEnviado>>; Relationships: [] };
       whatsapp_respostas: { Row: Prettify<WhatsappResposta>; Insert: Prettify<Partial<WhatsappResposta>>; Update: Prettify<Partial<WhatsappResposta>>; Relationships: [] };
+      whatsapp_enviadas: { Row: Prettify<WhatsappEnviada>; Insert: Prettify<Partial<WhatsappEnviada>>; Update: Prettify<Partial<WhatsappEnviada>>; Relationships: [] };
       renovacoes_whatsapp: { Row: Prettify<RenovacaoWhatsapp>; Insert: Prettify<Partial<RenovacaoWhatsapp>>; Update: Prettify<Partial<RenovacaoWhatsapp>>; Relationships: [] };
       atelie_config: { Row: Prettify<AtelieConfig>; Insert: Prettify<Partial<AtelieConfig>>; Update: Prettify<Partial<AtelieConfig>>; Relationships: [] };
     };

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { executarLembretesDoDia } from "@/lib/lembretesServidor";
+import { executarAcompanhamento } from "@/lib/whatsappAcompanhamento";
 import { hojeNoAtelie, horaNoAtelie } from "@/lib/lembretes";
 
 // Chamado de hora em hora pelo agendador do Supabase (pg_cron, ver
@@ -20,8 +21,11 @@ export async function GET(request: Request) {
 
   try {
     const agora = new Date();
+    // "Conseguiu tirar sua dúvida?" (2026-12-08) roda mesmo com os
+    // lembretes desligados, e uma falha nele não derruba os lembretes.
+    const acompanhamento = await executarAcompanhamento(agora).catch(() => ({ enviados: 0 }));
     const resumo = await executarLembretesDoDia(hojeNoAtelie(agora), horaNoAtelie(agora));
-    return NextResponse.json({ ok: true, ...resumo });
+    return NextResponse.json({ ok: true, ...resumo, acompanhamento });
   } catch (e) {
     return NextResponse.json({ ok: false, erro: e instanceof Error ? e.message : "Falha inesperada." }, { status: 500 });
   }

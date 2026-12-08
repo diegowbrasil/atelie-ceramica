@@ -743,3 +743,32 @@ create table renovacoes_whatsapp (
 alter table renovacoes_whatsapp enable row level security;
 create policy "renovacoes_whatsapp_admin" on renovacoes_whatsapp for all
   using (is_admin()) with check (is_admin());
+
+-- ---------------------------------------------------------
+-- MENSAGENS ENVIADAS PELO NÚMERO DE AVISOS (2026-12-08)
+-- ---------------------------------------------------------
+-- Pedido do Diego: "ver a conversa completa" e baixar em planilha por
+-- tema/número. `whatsapp_respostas` já guarda o que a pessoa manda; esta
+-- guarda o que o número responde (menu, respostas, lembretes), com o texto
+-- exato. `assunto` = tema (turmas, oficinas, encomenda, pacote, pagamento,
+-- lembrete, endereco, hanna, menu). Quem escreve é o servidor
+-- (service_role); o admin só lê.
+create table if not exists whatsapp_enviadas (
+  id uuid primary key default uuid_generate_v4(),
+  telefone text not null,             -- pra quem foi (só dígitos, com 55)
+  texto text not null,
+  tipo text not null,                 -- texto | menu | botoes | lembrete
+  assunto text,
+  whatsapp_message_id text,
+  enviada_em timestamptz not null default now()
+);
+create index if not exists idx_whatsapp_enviadas_telefone on whatsapp_enviadas(telefone, enviada_em);
+alter table whatsapp_enviadas enable row level security;
+drop policy if exists "whatsapp_enviadas_admin_select" on whatsapp_enviadas;
+create policy "whatsapp_enviadas_admin_select" on whatsapp_enviadas for select
+  using (is_admin());
+
+-- Agendador a cada 10 min (2026-12-08): o "Conseguiu tirar sua dúvida?"
+-- sai ~15-25 min depois da resposta do menu. Os lembretes não mudam (cada
+-- pessoa recebe uma vez só, a reserva em lembretes_enviados garante).
+select cron.alter_job((select jobid from cron.job where jobname = 'lembretes-whatsapp'), schedule := '*/10 * * * *');

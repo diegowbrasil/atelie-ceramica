@@ -36,6 +36,7 @@ const IDS = new Set([
   "oficinas_proximas", "oficinas_como", "oficinas_levar",
   "encomendas_pedido", "encomendas_como",
   "renovar_pacote", "renovar_avulsa", "pagar_pendente",
+  "duvida_sim", "duvida_nao",
 ]);
 
 export function ehIdMenu(id: string | undefined): id is string {
@@ -252,6 +253,10 @@ export async function respostaMenu(id: string, alunoId: string | null, telefone:
     }
     return texto(`${corpo}\n\nQuando o pacote acabar, dá pra renovar por aqui mesmo.`);
   }
+
+  // Botões do "Conseguiu tirar sua dúvida?" (whatsappAcompanhamento.ts).
+  if (id === "duvida_sim") return { tipo: "texto", texto: 'Que bom! 🤎 Se precisar de mais alguma coisa, é só mandar "menu".' };
+  if (id === "duvida_nao") return { tipo: "texto", texto: `Sem problema! Fala direto com a Hanna, ela te ajuda: https://wa.me/${ATELIE_WHATSAPP}` };
 
   if (id === "menu_endereco") {
     return texto(`📍 *Onde estamos*\n\n${ENDERECO_ATELIE}\n\nNo mapa: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ENDERECO_ATELIE)}`);

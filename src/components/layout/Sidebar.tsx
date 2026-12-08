@@ -7,7 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { sair } from "@/lib/actions/auth";
 import {
   Home, Users, GraduationCap, Flame, Bell, CreditCard,
-  MessageSquare, BarChart3, Settings, LogOut, type LucideIcon,
+  MessageSquare, MessageCircle, BarChart3, Settings, LogOut, type LucideIcon,
 } from "lucide-react";
 
 interface NavItem {
@@ -25,6 +25,7 @@ const NAV: NavItem[] = [
   { href: "/forno", label: "Forno", icon: Flame },
   { href: "/solicitacoes", label: "Solicitações", icon: Bell, badgeKey: "solicitacoes" },
   { href: "/pagamentos", label: "Pagamentos", icon: CreditCard },
+  { href: "/conversas", label: "Conversas", icon: MessageCircle },
   { href: "/relatorios", label: "Relatórios", icon: BarChart3 },
   { href: "/configuracoes", label: "Configurações", icon: Settings },
 ];

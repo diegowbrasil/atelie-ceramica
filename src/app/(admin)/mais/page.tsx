@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { GraduationCap, Bell, CreditCard, BarChart3, Settings, ChevronRight, LogOut, type LucideIcon } from "lucide-react";
+import { GraduationCap, Bell, CreditCard, BarChart3, Settings, ChevronRight, LogOut, MessageCircle, type LucideIcon } from "lucide-react";
 import { getSolicitacoesReal } from "@/lib/actions/solicitacoes";
 import { sair } from "@/lib/actions/auth";
 import { Card } from "@/components/ui/Card";
@@ -16,6 +16,7 @@ export default async function MaisPage() {
     { href: "/alunos", label: "Alunos", icon: GraduationCap },
     { href: "/solicitacoes", label: "Solicitações", icon: Bell, badge: solicitacoesPendentes.length },
     { href: "/pagamentos", label: "Pagamentos", icon: CreditCard },
+    { href: "/conversas", label: "Conversas do WhatsApp", icon: MessageCircle },
     { href: "/relatorios", label: "Relatórios", icon: BarChart3 },
     { href: "/configuracoes", label: "Configurações", icon: Settings },
   ];

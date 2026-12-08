@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
@@ -343,6 +345,9 @@ function RespostasAlunos({ respostas }: { respostas: RespostaAluno[] }) {
         )}
       </div>
       {erro && <p className="mb-2 text-sm text-rose-600">{erro}</p>}
+      <Link href="/conversas" className="mb-2 inline-block text-xs font-medium text-accent hover:underline">
+        Ver as conversas completas e baixar planilha
+      </Link>
       {respostas.length === 0 ? (
         <p className="text-sm text-ink-soft">
           Nenhuma mensagem ainda. Quem escrever pro número de avisos recebe o menu automático, e o que a pessoa escrever (dúvidas e pedidos de peça) aparece aqui.

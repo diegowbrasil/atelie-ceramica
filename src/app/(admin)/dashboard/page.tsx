@@ -193,12 +193,12 @@ export default async function DashboardPage() {
 
       {respostasNovas > 0 && (
         <Link
-          href="/configuracoes#respostas"
+          href="/conversas"
           className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 hover:border-emerald-300"
         >
           <MessageCircle size={18} className="shrink-0" />
           <span className="min-w-0 flex-1">
-            {respostasNovas === 1 ? "1 resposta nova" : `${respostasNovas} respostas novas`} aos lembretes do WhatsApp
+            {respostasNovas === 1 ? "1 mensagem nova" : `${respostasNovas} mensagens novas`} no WhatsApp
           </span>
           <ChevronRight size={16} className="shrink-0" />
         </Link>
