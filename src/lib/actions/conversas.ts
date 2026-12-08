@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { telefoneParaWhatsApp, formatarTelefoneBR } from "@/lib/lembretes";
 import { temaDe } from "@/lib/temasWhatsapp";
 import type { Resultado } from "@/lib/resultado";
@@ -123,6 +124,50 @@ export async function marcarConversaLida(ids: string[]): Promise<Resultado> {
   if (ids.length === 0) return { ok: true };
   const { error } = await supabase.from("whatsapp_respostas").update({ lida: true }).in("id", ids.slice(0, 500));
   if (error) return { ok: false, erro: `Não deu pra marcar como lida: ${error.message}` };
+  revalidatePath("/configuracoes");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** As duas formas do mesmo celular (com e sem o 9) que `chave()` junta. */
+function variantesDaChave(k: string): string[] {
+  return k.length === 12 && k.startsWith("55") ? [k, k.slice(0, 4) + "9" + k.slice(4)] : [k];
+}
+
+/** Apaga mensagens escolhidas na conversa (2026-12-08, pedido do Diego:
+ *  "quero poder apagar as msgs também"). Admin confirmado antes; o delete
+ *  usa a service_role porque as tabelas não têm policy de delete. */
+export async function apagarMensagens(recebidas: string[], enviadas: string[]): Promise<Resultado> {
+  await exigirAdmin();
+  const admin = createAdminClient();
+  if (recebidas.length > 0) {
+    const { error } = await admin.from("whatsapp_respostas").delete().in("id", recebidas.slice(0, 500));
+    if (error) return { ok: false, erro: `Não deu pra apagar: ${error.message}` };
+  }
+  if (enviadas.length > 0) {
+    const { error } = await admin.from("whatsapp_enviadas").delete().in("id", enviadas.slice(0, 500));
+    if (error) return { ok: false, erro: `Não deu pra apagar: ${error.message}` };
+  }
+  revalidatePath("/conversas");
+  revalidatePath("/configuracoes");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** Apaga a conversa inteira de uma pessoa, inclusive o que estiver além do
+ *  que a tela carregou. */
+export async function apagarConversa(chaveConversa: string): Promise<Resultado> {
+  await exigirAdmin();
+  if (!/^\d{10,13}$/.test(chaveConversa)) return { ok: false, erro: "Conversa inválida." };
+  const admin = createAdminClient();
+  const telefones = variantesDaChave(chaveConversa);
+  const [r, e] = await Promise.all([
+    admin.from("whatsapp_respostas").delete().in("telefone", telefones),
+    admin.from("whatsapp_enviadas").delete().in("telefone", telefones),
+  ]);
+  const erro = r.error ?? e.error;
+  if (erro) return { ok: false, erro: `Não deu pra apagar a conversa: ${erro.message}` };
+  revalidatePath("/conversas");
   revalidatePath("/configuracoes");
   revalidatePath("/dashboard");
   return { ok: true };

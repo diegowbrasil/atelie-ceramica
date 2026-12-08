@@ -312,6 +312,20 @@ const ROTULO_TIPO: Record<string, string> = {
   audio: "áudio", image: "foto", video: "vídeo", document: "documento", sticker: "figurinha", location: "localização", contacts: "contato",
 };
 
+/** Agrupa por pessoa (o WhatsApp às vezes manda o celular sem o 9), a
+ *  conversa mais recente primeiro — `respostas` já vem do mais novo. */
+function porPessoa(respostas: RespostaAluno[]) {
+  const grupos = new Map<string, { chave: string; ultima: RespostaAluno; naoLidas: number; pedidoPeca: boolean }>();
+  for (const r of respostas) {
+    const chave = r.telefone.length === 13 && r.telefone[4] === "9" ? r.telefone.slice(0, 4) + r.telefone.slice(5) : r.telefone;
+    const g = grupos.get(chave) ?? { chave, ultima: r, naoLidas: 0, pedidoPeca: false };
+    if (!r.lida) g.naoLidas++;
+    if (r.pedidoPeca) g.pedidoPeca = true;
+    grupos.set(chave, g);
+  }
+  return [...grupos.values()];
+}
+
 function RespostasAlunos({ respostas }: { respostas: RespostaAluno[] }) {
   const router = useRouter();
   const [marcando, setMarcando] = useState(false);
@@ -336,7 +350,7 @@ function RespostasAlunos({ respostas }: { respostas: RespostaAluno[] }) {
     <div id="respostas" className="scroll-mt-28 border-t border-line pt-4">
       <div className="mb-1.5 flex items-center justify-between gap-3">
         <p className="text-xs font-medium text-ink-soft">
-          Respostas dos alunos{naoLidas > 0 ? ` · ${naoLidas} ${naoLidas === 1 ? "nova" : "novas"}` : ""}
+          Conversas no WhatsApp{naoLidas > 0 ? ` · ${naoLidas} ${naoLidas === 1 ? "nova" : "novas"}` : ""}
         </p>
         {naoLidas > 0 && (
           <button onClick={marcarLidas} disabled={marcando} className="shrink-0 text-xs font-medium text-ink-soft hover:text-ink disabled:opacity-60">
@@ -345,36 +359,39 @@ function RespostasAlunos({ respostas }: { respostas: RespostaAluno[] }) {
         )}
       </div>
       {erro && <p className="mb-2 text-sm text-rose-600">{erro}</p>}
-      <Link href="/conversas" className="mb-2 inline-block text-xs font-medium text-accent hover:underline">
-        Ver as conversas completas e baixar planilha
-      </Link>
       {respostas.length === 0 ? (
         <p className="text-sm text-ink-soft">
-          Nenhuma mensagem ainda. Quem escrever pro número de avisos recebe o menu automático, e o que a pessoa escrever (dúvidas e pedidos de peça) aparece aqui.
+          Nenhuma mensagem ainda. Quem escrever pro número de avisos recebe o menu automático, e a conversa aparece aqui.
         </p>
       ) : (
-        <ul className="divide-y divide-line rounded-xl border border-line">
-          {respostas.map((r) => (
-            <li key={r.id} className={"p-2.5 text-sm " + (r.lida ? "" : "bg-accent-soft")}>
-              <div className="flex items-start justify-between gap-3">
-                <p className="min-w-0 truncate font-medium text-ink">
-                  {r.nome ?? r.telefoneFormatado}
-                  {r.pedidoPeca && <Badge tone="info" className="ml-2 align-middle">Pedido de peça</Badge>}
-                </p>
-                <span className="shrink-0 text-xs text-ink-soft">{r.quando}</span>
-              </div>
-              <p className="mt-0.5 whitespace-pre-wrap break-words text-ink">{r.texto ?? `[${ROTULO_TIPO[r.tipo] ?? "mensagem"}]`}</p>
-              <a
-                href={`https://wa.me/${r.telefone}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-block text-xs font-medium text-accent hover:underline"
-              >
-                Responder pelo seu WhatsApp
-              </a>
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* Uma linha por pessoa (2026-12-08, Diego: "cada pessoa com seu
+              histórico e não cada msg separada"); tocar abre a conversa. */}
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {porPessoa(respostas).map((p) => (
+              <li key={p.chave}>
+                <Link href={`/conversas?c=${p.chave}`} className={"flex items-start gap-3 p-2.5 text-sm hover:bg-cream " + (p.naoLidas ? "bg-accent-soft" : "")}>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate font-medium text-ink">
+                        {p.ultima.nome ?? p.ultima.telefoneFormatado}
+                        {p.pedidoPeca && <Badge tone="info" className="ml-2 align-middle">Pedido de peça</Badge>}
+                      </span>
+                      <span className="shrink-0 text-xs text-ink-soft">{p.ultima.quando}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-ink-soft">{p.ultima.texto ?? `[${ROTULO_TIPO[p.ultima.tipo] ?? "mensagem"}]`}</span>
+                  </span>
+                  {p.naoLidas > 0 && (
+                    <span className="mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{p.naoLidas}</span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link href="/conversas" className="mt-2 inline-block text-xs font-medium text-accent hover:underline">
+            Ver todas as conversas e baixar planilha
+          </Link>
+        </>
       )}
     </div>
   );

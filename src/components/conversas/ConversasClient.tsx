@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Download, Search, MessageCircle } from "lucide-react";
+import { ArrowLeft, Download, Search, MessageCircle, Trash2, X } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Avatar } from "@/components/ui/Avatar";
+import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
 import { TEMAS } from "@/lib/temasWhatsapp";
-import { marcarConversaLida, type ContatoConversa, type MensagemConversa } from "@/lib/actions/conversas";
+import { apagarConversa, apagarMensagens, marcarConversaLida, type ContatoConversa, type MensagemConversa } from "@/lib/actions/conversas";
 
 // Conversas do número de avisos (2026-12-08, pedido do Diego): lista de
 // pessoas, a conversa completa de cada uma (o que ela mandou e o que o
@@ -16,12 +17,14 @@ interface Props {
   mensagens: MensagemConversa[];
   contatos: ContatoConversa[];
   historicoCompleto: boolean;
+  /** Telefone vindo de `?c=` — abre essa conversa ao entrar. */
+  abrirInicial: string | null;
 }
 
 /** Ordem dos filtros de tema (o "menu" em si não é assunto de conversa). */
 const ORDEM_TEMAS = ["encomenda", "turmas", "oficinas", "pacote", "lembrete", "acompanhamento", "endereco", "hanna", "outros"];
 
-export function ConversasClient({ mensagens: iniciais, contatos, historicoCompleto }: Props) {
+export function ConversasClient({ mensagens: iniciais, contatos, historicoCompleto, abrirInicial }: Props) {
   const [mensagens, setMensagens] = useState(iniciais);
   const [tema, setTema] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
@@ -74,13 +77,60 @@ export function ConversasClient({ mensagens: iniciais, contatos, historicoComple
     if (el) el.scrollTop = el.scrollHeight;
   }, [aberto]);
 
+  // Apagar (2026-12-08): toca nas mensagens pra escolher, ou apaga a
+  // conversa inteira pelo lixinho do topo. Sempre com confirmação.
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  const [confirmar, setConfirmar] = useState<"mensagens" | "conversa" | null>(null);
+  const [apagando, setApagando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  function alternarSelecao(id: string) {
+    setSelecionadas((s) => {
+      const nova = new Set(s);
+      if (nova.has(id)) nova.delete(id);
+      else nova.add(id);
+      return nova;
+    });
+  }
+
+  async function confirmarApagar() {
+    if (!confirmar || !aberto) return;
+    setApagando(true);
+    setErro(null);
+    const alvo = confirmar === "conversa" ? conversa : conversa.filter((m) => selecionadas.has(m.id));
+    const r =
+      confirmar === "conversa"
+        ? await apagarConversa(aberto)
+        : await apagarMensagens(
+            alvo.filter((m) => m.direcao === "recebida").map((m) => m.id),
+            alvo.filter((m) => m.direcao === "enviada").map((m) => m.id)
+          );
+    setApagando(false);
+    if (!r.ok) {
+      setErro(r.erro);
+      return;
+    }
+    const ids = new Set(alvo.map((m) => m.id));
+    setMensagens((ms) => ms.filter((m) => !ids.has(m.id)));
+    setSelecionadas(new Set());
+    if (confirmar === "conversa" || alvo.length === conversa.length) setAberto(null);
+    setConfirmar(null);
+  }
+
   async function abrir(k: string) {
+    setSelecionadas(new Set());
     setAberto(k);
     const ids = mensagens.filter((m) => m.chave === k && m.direcao === "recebida" && !m.lida).map((m) => m.id);
     if (ids.length === 0) return;
     setMensagens((ms) => ms.map((m) => (ids.includes(m.id) ? { ...m, lida: true } : m)));
     await marcarConversaLida(ids);
   }
+
+  useEffect(() => {
+    if (abrirInicial && contatoPorChave.has(abrirInicial)) abrir(abrirInicial);
+    // Só ao entrar na tela com o link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirInicial]);
 
   /** Planilha (CSV que o Excel e o Google Planilhas abrem): respeita o tema
    *  escolhido e, com uma conversa aberta, só essa pessoa. */
@@ -203,7 +253,14 @@ export function ConversasClient({ mensagens: iniciais, contatos, historicoComple
           {contatoAberto ? (
             <Card className="flex min-w-0 flex-col overflow-hidden">
               <div className="flex items-center gap-3 border-b border-line p-3">
-                <button onClick={() => setAberto(null)} className="p-1 text-ink-soft hover:text-ink md:hidden" aria-label="Voltar pra lista">
+                <button
+                  onClick={() => {
+                    setSelecionadas(new Set());
+                    setAberto(null);
+                  }}
+                  className="p-1 text-ink-soft hover:text-ink md:hidden"
+                  aria-label="Voltar pra lista"
+                >
                   <ArrowLeft size={18} />
                 </button>
                 <span className="min-w-0 flex-1">
@@ -221,7 +278,34 @@ export function ConversasClient({ mensagens: iniciais, contatos, historicoComple
                 >
                   Responder pelo seu WhatsApp
                 </a>
+                <button
+                  onClick={() => setConfirmar("conversa")}
+                  className="shrink-0 p-1.5 text-ink-soft hover:text-rose-600"
+                  aria-label="Apagar conversa inteira"
+                  title="Apagar conversa inteira"
+                >
+                  <Trash2 size={17} />
+                </button>
               </div>
+              {selecionadas.size > 0 ? (
+                <div className="flex items-center gap-2 border-b border-line bg-white px-3 py-2">
+                  <button onClick={() => setSelecionadas(new Set())} className="p-1 text-ink-soft hover:text-ink" aria-label="Cancelar seleção">
+                    <X size={16} />
+                  </button>
+                  <span className="flex-1 text-sm text-ink">
+                    {selecionadas.size} {selecionadas.size === 1 ? "mensagem selecionada" : "mensagens selecionadas"}
+                  </span>
+                  <button
+                    onClick={() => setConfirmar("mensagens")}
+                    className="flex items-center gap-1.5 bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    Apagar
+                  </button>
+                </div>
+              ) : (
+                <p className="border-b border-line px-3 py-1.5 text-[11px] text-ink-soft">Toque numa mensagem pra selecionar e apagar.</p>
+              )}
               <ol ref={fimRef} className="flex flex-col gap-2 bg-cream/60 p-3 md:max-h-[62vh] md:overflow-y-auto">
                 {conversa.map((m, i) => {
                   const novoDia = i === 0 || conversa[i - 1].data !== m.data;
@@ -229,19 +313,23 @@ export function ConversasClient({ mensagens: iniciais, contatos, historicoComple
                   return (
                     <li key={m.id} className="flex flex-col">
                       {novoDia && <span className="my-1 self-center rounded-full bg-white px-2.5 py-0.5 text-xs text-ink-soft">{m.data}</span>}
-                      <div
+                      <button
+                        type="button"
+                        onClick={() => alternarSelecao(m.id)}
+                        aria-pressed={selecionadas.has(m.id)}
                         className={cn(
-                          "max-w-[85%] rounded-2xl px-3 py-2 text-sm text-ink",
+                          "max-w-[85%] rounded-2xl px-3 py-2 text-left text-sm text-ink transition-shadow",
                           m.direcao === "recebida" ? "self-start border border-line bg-white" : "self-end bg-accent-soft",
-                          foraDoFiltro && "opacity-60"
+                          foraDoFiltro && !selecionadas.has(m.id) && "opacity-60",
+                          selecionadas.has(m.id) && "ring-2 ring-rose-500 ring-offset-1"
                         )}
                       >
-                        <p className="whitespace-pre-wrap break-words">{m.texto}</p>
-                        <p className="mt-1 text-right text-[11px] text-ink-soft">
+                        <span className="block whitespace-pre-wrap break-words">{m.texto}</span>
+                        <span className="mt-1 block text-right text-[11px] text-ink-soft">
                           {TEMAS[m.tema] && m.tema !== "outros" && m.tema !== "menu" ? `${TEMAS[m.tema]} · ` : ""}
                           {m.hora}
-                        </p>
-                      </div>
+                        </span>
+                      </button>
                     </li>
                   );
                 })}
@@ -251,6 +339,42 @@ export function ConversasClient({ mensagens: iniciais, contatos, historicoComple
             <Card className="hidden items-center justify-center p-8 text-sm text-ink-soft md:flex">Escolha uma conversa pra ver as mensagens.</Card>
           )}
         </div>
+      )}
+
+      {confirmar && contatoAberto && (
+        <Modal onClose={() => !apagando && setConfirmar(null)}>
+          <h2 className="text-base font-semibold text-ink">
+            {confirmar === "conversa"
+              ? `Apagar a conversa com ${contatoAberto.nome ?? contatoAberto.telefoneFormatado}?`
+              : selecionadas.size === 1
+                ? "Apagar esta mensagem?"
+                : `Apagar ${selecionadas.size} mensagens?`}
+          </h2>
+          <p className="mt-2 text-sm text-ink-soft">
+            {confirmar === "conversa" ? "Todas as mensagens dessa pessoa somem daqui e da planilha." : "Somem daqui e da planilha."} Isso não apaga nada no
+            WhatsApp da pessoa, e não dá pra desfazer.
+          </p>
+          {erro && <p className="mt-3 text-sm text-rose-700">{erro}</p>}
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              onClick={() => {
+                setErro(null);
+                setConfirmar(null);
+              }}
+              disabled={apagando}
+              className="border border-line bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-cream disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={confirmarApagar}
+              disabled={apagando}
+              className="bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              {apagando ? "Apagando…" : "Apagar"}
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
   );
