@@ -137,7 +137,13 @@ export function ConversasClient({ mensagens: iniciais, contatos, historicoComple
   function baixarPlanilha() {
     const chaves = new Set(contatoAberto ? [contatoAberto.chave] : lista.map((l) => l.contato.chave));
     const linhas = mensagens.filter((m) => chaves.has(m.chave) && (!tema || m.tema === tema));
-    const cel = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    // Texto que começa com = + - @ vira fórmula no Excel: um estranho podia
+    // mandar "=HYPERLINK(...)" e isso rodar ao abrir a planilha. O apóstrofo
+    // na frente faz o Excel mostrar como texto (teste de segurança 2026-12-08).
+    const cel = (v: string) => {
+      const seguro = /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
+      return `"${seguro.replace(/"/g, '""')}"`;
+    };
     const csv = [
       ["Data", "Hora", "Nome", "Telefone", "Aluno", "Quem mandou", "Tema", "Mensagem"].map(cel).join(";"),
       ...linhas.map((m) => {

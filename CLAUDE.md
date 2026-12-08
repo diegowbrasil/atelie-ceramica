@@ -1760,6 +1760,11 @@ decisão no início da §2).
   aceito pelo Diego.
 - **RLS + middleware = defesa em profundidade** no Next.js — nunca confiar
   só no middleware para proteger rotas/dados de admin.
+- **Nenhuma policy pode deixar alguém criar/editar o PRÓPRIO `profiles`
+  com `role` livre** (achado 2026-12-08: `auth_user_id = auth.uid()` no
+  insert + cadastro aberto do Supabase Auth = qualquer estranho virava
+  admin). Perfil só nasce por admin ou service_role. Ao mexer em RLS,
+  testar com a chave anon + uma conta descartável, não só pela tela.
 - **Componentes de UI não devem ser reestilizados do zero** por tela — usar
   sempre `Card`/`Badge`/`Avatar`/`Modal`/`StatCard` (demo) ou
   `src/components/ui/*` (Next.js).

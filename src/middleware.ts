@@ -7,7 +7,10 @@ import { NextResponse, type NextRequest } from "next/server";
  *  - /aluno/**                                                → só aluno logado
  *  - qualquer rota autenticada exige sessão válida
  */
-const ADMIN_ONLY = ["/dashboard", "/turmas", "/forno", "/alunos", "/oficinas", "/relatorios", "/pagamentos", "/configuracoes"];
+// /conversas, /solicitacoes e /mais entraram em 2026-12-08 (teste de
+// segurança): os dados já eram só de admin, mas um aluno logado ainda
+// abria a casca da tela de admin.
+const ADMIN_ONLY = ["/dashboard", "/turmas", "/forno", "/alunos", "/oficinas", "/relatorios", "/pagamentos", "/configuracoes", "/conversas", "/solicitacoes", "/mais"];
 
 export async function middleware(request: NextRequest) {
   // `getAll`/`setAll` (não mais `get`/`set`/`remove`, removido em versões

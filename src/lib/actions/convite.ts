@@ -114,7 +114,9 @@ export async function aceitarConvite(token: string, senha: string): Promise<{ ok
  *  só que aqui a Server Action TAMBÉM cria o cadastro (aluno já tem o
  *  cadastro feito na hora da matrícula; admin não tem esse passo
  *  anterior). Usa o client normal (RLS), não service_role — a policy
- *  `profiles_admin_insert` (`is_admin() or auth_user_id = auth.uid()`)
+ *  `profiles_admin_insert` (`is_admin()` — até 2026-12-08 também aceitava
+ *  `auth_user_id = auth.uid()`, o que deixava um cadastro novo se criar
+ *  como admin; ver schema.sql)
  *  já garante que só um admin logado consegue criar outro admin; ninguém
  *  não-admin passa por aqui mesmo chamando a action direto. Reenviar pra
  *  um e-mail com convite ainda pendente atualiza o mesmo cadastro (token

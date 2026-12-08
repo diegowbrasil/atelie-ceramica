@@ -15,6 +15,12 @@ import { temaDaOpcao } from "@/lib/temasWhatsapp";
 const INTERVALO_MENU_MS = 2 * 60 * 1000;
 /** Janela pra uma mensagem escrita herdar o tema da opção do menu. */
 const JANELA_TEMA_MS = 30 * 60 * 1000;
+/** Trava anti-enxurrada (teste de segurança 2026-12-08): quem recebeu
+ *  muitas respostas automáticas em pouco tempo (ex.: mandando "oi" ou
+ *  tocando em opções sem parar) para de receber até a conversa acalmar.
+ *  As mensagens continuam guardadas em Conversas. */
+const LIMITE_RESPOSTAS = 12;
+const JANELA_LIMITE_MS = 10 * 60 * 1000;
 const PEDE_MENU = /^\s*(menu|oi+|ol[aá]|op[cç][oõ]es|bom dia|boa tarde|boa noite)(\s|[!?.,]|$)/i;
 
 interface MensagemRecebida {
@@ -76,6 +82,11 @@ async function receberComprovante(admin: ReturnType<typeof createAdminClient>, m
   if (error || !pedidos?.length) return false;
   const pedido = pedidos[0];
 
+  // Só foto ou PDF viram comprovante (vídeo, áudio, arquivo qualquer não).
+  if (midia.mime_type && !EXTENSAO[midia.mime_type.split(";")[0].trim()]) {
+    await enviarTextoWhatsApp(m.from, "Pra conferir o pagamento, me manda o comprovante como foto, print ou PDF, por favor.", "pagamento");
+    return true;
+  }
   const arquivo = await baixarMidiaWhatsApp(midia.id);
   if (!arquivo.ok) {
     await enviarTextoWhatsApp(m.from, "Não consegui abrir o comprovante. Pode mandar de novo, de preferência como foto?", "pagamento");
@@ -230,6 +241,14 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
       // mais tarde, em vez de a resposta se perder.
       if (error) throw new Error(`Falha ao guardar resposta: ${error.message}`);
       if (!inserida || inserida.length === 0) continue; // evento repetido
+
+      // Enxurrada: guarda a mensagem, mas não responde mais nada por ora.
+      const { count: respondidasHaPouco } = await admin
+        .from("whatsapp_enviadas")
+        .select("id", { count: "exact", head: true })
+        .eq("telefone", m.from)
+        .gte("enviada_em", new Date(Date.now() - JANELA_LIMITE_MS).toISOString());
+      if ((respondidasHaPouco ?? 0) >= LIMITE_RESPOSTAS) continue;
 
       // Botão do lembrete: responde agradecendo (texto livre vale, a
       // pessoa acabou de escrever) e já conta como lida — não é dúvida

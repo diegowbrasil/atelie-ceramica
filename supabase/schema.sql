@@ -772,3 +772,21 @@ create policy "whatsapp_enviadas_admin_select" on whatsapp_enviadas for select
 -- sai ~15-25 min depois da resposta do menu. Os lembretes não mudam (cada
 -- pessoa recebe uma vez só, a reserva em lembretes_enviados garante).
 select cron.alter_job((select jobid from cron.job where jobname = 'lembretes-whatsapp'), schedule := '*/10 * * * *');
+
+-- ---------------------------------------------------------
+-- TESTE DE SEGURANÇA (2026-12-08) — ninguém se cria como admin
+-- ---------------------------------------------------------
+-- Achado real, confirmado com uma conta descartável: o cadastro aberto do
+-- Supabase Auth deixava qualquer pessoa criar um login (com o próprio
+-- e-mail) e, em seguida, inserir o próprio perfil com role='admin' — a
+-- policy de insert aceitava `auth_user_id = auth.uid()`. Com isso a pessoa
+-- via e mudava tudo (alunos, pagamentos, conversas). Ninguém usou: em
+-- 08/12 só existiam os 2 admins de teste. Agora só admin cria perfil
+-- (convidarAdmin roda logado como admin; aceitarConvite e o cadastro de
+-- aluno usam service_role/admin, nenhum depende da regra antiga).
+-- Complemento fora do SQL: desligar "Allow new users to sign up" em
+-- Authentication → Sign In / Providers (o convite cria a conta pela
+-- service_role, funciona com o cadastro desligado).
+drop policy if exists "profiles_admin_insert" on profiles;
+create policy "profiles_admin_insert" on profiles for insert
+  with check (is_admin());

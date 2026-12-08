@@ -64,6 +64,8 @@ export interface TurmaParaAluno {
 }
 
 export async function getTurmasParaAluno(): Promise<TurmaParaAluno[]> {
+  // Server Action é chamável de fora do app: sem login, não devolve nada.
+  if (!(await meuProfileId())) return [];
   const admin = createAdminClient();
   // meuId e turmas não dependem um do outro; solicitacoes/matriculaFixa
   // (mais abaixo) só dependem de meuId, não uma da outra; a contagem de
@@ -166,6 +168,7 @@ export interface OficinaParaAluno {
 
 export async function getOficinasParaAluno(): Promise<OficinaParaAluno[]> {
   const meuId = await meuProfileId();
+  if (!meuId) return [];
   const admin = createAdminClient();
 
   const { data: oficinas, error } = await admin
@@ -389,7 +392,11 @@ export async function enviarComprovantePagamento(formData: FormData) {
   if (!pagamento || pagamento.aluno_id !== perfil.id) throw new Error("Pagamento não encontrado.");
   if (pagamento.status !== "pendente") throw new Error("Esse pagamento já foi confirmado.");
 
-  const extensao = arquivo.name.includes(".") ? arquivo.name.split(".").pop() : "jpg";
+  // Só extensões conhecidas (teste de segurança 2026-12-08): o nome do
+  // arquivo vem do aparelho da pessoa e não pode virar parte do caminho.
+  const ext = (arquivo.name.split(".").pop() ?? "").toLowerCase();
+  const extensao = ["jpg", "jpeg", "png", "webp", "heic", "pdf"].includes(ext) ? ext : "jpg";
+  if (arquivo.size > 10 * 1024 * 1024) throw new Error("O arquivo passa de 10 MB. Mande uma foto ou um print menor.");
   const caminho = `${perfil.id}/${Date.now()}.${extensao}`;
   const { error: uploadError } = await supabase.storage.from("comprovantes").upload(caminho, arquivo, { contentType: arquivo.type || undefined });
   if (uploadError) throw new Error(`Falha ao enviar o comprovante: ${uploadError.message}`);
