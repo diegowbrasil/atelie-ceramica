@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
 import { revalidatePath } from "next/cache";
 import type { Resultado } from "@/lib/resultado";
 
@@ -21,6 +22,7 @@ export async function salvarConfigAtelie(dados: { pixChave: string; precoPacote:
   if (!user) return { ok: false, erro: "Sua sessão expirou. Entre de novo." };
   const { data: perfil } = await supabase.from("profiles").select("role").eq("auth_user_id", user.id).maybeSingle();
   if (perfil?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
+  if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
 
   const pix = dados.pixChave.trim();
   if (pix.length > 140) return { ok: false, erro: "Chave Pix longa demais." };
@@ -59,6 +61,7 @@ export async function salvarTextosMenu(dados: {
   if (!user) return { ok: false, erro: "Sua sessão expirou. Entre de novo." };
   const { data: perfil } = await supabase.from("profiles").select("role").eq("auth_user_id", user.id).maybeSingle();
   if (perfil?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
+  if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
 
   // A Meta aceita até 4096 caracteres por mensagem; sobra espaço pro título.
   const limpar = (t: string) => t.trim().slice(0, 3500) || null;

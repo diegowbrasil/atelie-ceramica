@@ -65,6 +65,12 @@ export async function middleware(request: NextRequest) {
     if (profile?.role !== "admin") {
       return NextResponse.redirect(new URL("/aluno", request.url));
     }
+    // Verificação em duas etapas (2026-12-08): admin só entra depois do
+    // código do aplicativo autenticador (sessão "aal2").
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.currentLevel !== "aal2") {
+      return NextResponse.redirect(new URL("/verificacao", request.url));
+    }
   }
 
   return response;

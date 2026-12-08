@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
 import { revalidatePath } from "next/cache";
 import { planejarLembretes, enviarModeloWhatsApp, whatsappConfigurado, statusNumeroWhatsApp, registrarNumeroWhatsApp, type LembretePlanejado, type StatusNumero } from "@/lib/lembretesServidor";
 import { primeiroNome, telefoneParaWhatsApp, formatarTelefoneBR, hojeNoAtelie } from "@/lib/lembretes";
@@ -19,6 +20,7 @@ async function exigirAdmin() {
   if (!user) throw new Error("Não autenticado.");
   const { data: perfil } = await supabase.from("profiles").select("nome, role").eq("auth_user_id", user.id).maybeSingle();
   if (perfil?.role !== "admin") throw new Error("Só admin pode fazer isso.");
+  if (!(await duasEtapasOk(supabase))) throw new Error(ERRO_DUAS_ETAPAS);
   return { supabase, nome: perfil.nome };
 }
 

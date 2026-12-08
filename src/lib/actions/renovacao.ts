@@ -10,6 +10,7 @@
 // então a versão dele usa service_role, com a posse conferida aqui antes.
 
 import { createClient } from "@/lib/supabase/server";
+import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { executarRenovacao, type CobrancaCriada } from "@/lib/renovacaoServidor";
@@ -43,6 +44,7 @@ export async function renovarPacoteAluno(alunoId: string, tipo: TipoRenovacao): 
   if (!user) return { ok: false, erro: "Sua sessão expirou. Entre de novo." };
   const { data: perfil } = await supabase.from("profiles").select("role").eq("auth_user_id", user.id).maybeSingle();
   if (perfil?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
+  if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
 
   return executarRenovacao(supabase, alunoId, tipo, { bloquearComPendente: false });
 }
@@ -75,6 +77,7 @@ export async function getResumoPacote(alunoId: string): Promise<Resultado<{ resu
   if (!user) return { ok: false, erro: "Sua sessão expirou. Entre de novo." };
   const { data: eu } = await supabase.from("profiles").select("role").eq("auth_user_id", user.id).maybeSingle();
   if (eu?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
+  if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
 
   const [{ data: perfil }, { data: matricula }, { data: presencas }, { data: pendentes }] = await Promise.all([
     supabase.from("profiles").select("nome, telefone, auth_user_id").eq("id", alunoId).maybeSingle(),

@@ -46,7 +46,8 @@ export default function LoginPage() {
       .eq("auth_user_id", data.user.id)
       .single();
 
-    router.push(profile?.role === "admin" ? "/dashboard" : "/aluno");
+    // Admin passa antes pela verificação em duas etapas.
+    router.push(profile?.role === "admin" ? "/verificacao" : "/aluno");
     router.refresh();
   }
 

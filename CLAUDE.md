@@ -1765,6 +1765,10 @@ decisão no início da §2).
   insert + cadastro aberto do Supabase Auth = qualquer estranho virava
   admin). Perfil só nasce por admin ou service_role. Ao mexer em RLS,
   testar com a chave anon + uma conta descartável, não só pela tela.
+- **Admin = senha + código (duas etapas, desde 2026-12-08).** Toda ação
+  nova de admin que use service_role precisa de `duasEtapasOk()`
+  (`src/lib/duasEtapas.ts`) além de checar o papel; `is_admin()` no banco
+  já exige sessão `aal2`.
 - **Componentes de UI não devem ser reestilizados do zero** por tela — usar
   sempre `Card`/`Badge`/`Avatar`/`Modal`/`StatCard` (demo) ou
   `src/components/ui/*` (Next.js).

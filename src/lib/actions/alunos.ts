@@ -14,6 +14,7 @@
 import { getConfigAtelie } from "@/lib/configAtelie";
 import { descricaoPacote, precoPorTotal } from "@/lib/pacotes";
 import { createClient } from "@/lib/supabase/server";
+import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailSinteticoDoTelefone } from "@/lib/telefone";
 import type { Resultado } from "@/lib/resultado";
@@ -277,6 +278,7 @@ export async function atualizarTelefoneAluno(alunoId: string, telefone: string):
   } = await supabase.auth.getUser();
   const { data: eu } = user ? await supabase.from("profiles").select("role").eq("auth_user_id", user.id).maybeSingle() : { data: null };
   if (eu?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
+  if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
 
   const digitosBrutos = telefone.replace(/\D/g, "");
   const digitos = digitosBrutos.startsWith("55") && digitosBrutos.length >= 12 ? digitosBrutos.slice(2) : digitosBrutos;

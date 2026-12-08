@@ -27,7 +27,8 @@ export function AceitarConviteClient({ token, nome }: { token: string; nome: str
       setPendente(false);
       return;
     }
-    router.push(resultado.role === "admin" ? "/dashboard" : "/aluno");
+    // Admin novo cadastra o aplicativo autenticador logo em seguida.
+    router.push(resultado.role === "admin" ? "/verificacao" : "/aluno");
     router.refresh();
   }
 

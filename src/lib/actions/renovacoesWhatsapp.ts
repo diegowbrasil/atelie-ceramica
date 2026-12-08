@@ -7,6 +7,7 @@
 // a Hanna confirma.
 
 import { createClient } from "@/lib/supabase/server";
+import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { executarRenovacao } from "@/lib/renovacaoServidor";
@@ -21,7 +22,7 @@ async function exigirAdmin() {
   } = await supabase.auth.getUser();
   if (!user) return null;
   const { data: perfil } = await supabase.from("profiles").select("role").eq("auth_user_id", user.id).maybeSingle();
-  return perfil?.role === "admin" ? supabase : null;
+  return perfil?.role === "admin" && (await duasEtapasOk(supabase)) ? supabase : null;
 }
 
 export interface RenovacaoParaConferir {

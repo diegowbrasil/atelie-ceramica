@@ -790,3 +790,17 @@ select cron.alter_job((select jobid from cron.job where jobname = 'lembretes-wha
 drop policy if exists "profiles_admin_insert" on profiles;
 create policy "profiles_admin_insert" on profiles for insert
   with check (is_admin());
+
+-- ---------------------------------------------------------
+-- VERIFICAÇÃO EM DUAS ETAPAS DOS ADMINS (2026-12-08)
+-- ---------------------------------------------------------
+-- O app pede o código do aplicativo autenticador depois da senha
+-- (/verificacao). Sem esta mudança, quem descobrisse só a senha de um
+-- admin ainda leria e mudaria tudo direto pela chave anon, sem passar
+-- pela tela do código. Agora admin só vale com a sessão "aal2" (senha +
+-- código). service_role (agendador, webhook, ações do servidor) não passa
+-- por RLS e não é afetada.
+create or replace function is_admin() returns boolean as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+    and exists (select 1 from profiles where auth_user_id = auth.uid() and role = 'admin');
+$$ language sql security definer stable;

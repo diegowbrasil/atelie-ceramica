@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
-import { convidarAdmin, removerAdmin, type AdminInfo } from "@/lib/actions/convite";
+import { convidarAdmin, removerAdmin, zerarVerificacaoAdmin, type AdminInfo } from "@/lib/actions/convite";
 import type { PainelLembretes } from "@/lib/actions/lembretes";
 import { mensagemDeErro } from "@/lib/resultado";
 import { LembretesCard } from "@/components/configuracoes/LembretesCard";
 import { PrecosPixCard } from "@/components/configuracoes/PrecosPixCard";
 import { TextosMenuCard } from "@/components/configuracoes/TextosMenuCard";
-import { Copy, Check, Trash2, ShieldPlus } from "lucide-react";
+import { Copy, Check, Trash2, ShieldPlus, Smartphone } from "lucide-react";
 
 // Primeira tela real de Configurações (era EmBreve) — pedido do Diego
 // (2026-09-30): "preciso criar as contas do admin". Mesmo mecanismo de
@@ -32,6 +32,9 @@ export function ConfiguracoesClient({ adminsIniciais, lembretes }: { adminsInici
   const [modalConvidar, setModalConvidar] = useState(false);
   const [linkConvite, setLinkConvite] = useState<string | null>(null);
   const [removendo, setRemovendo] = useState<AdminInfo | null>(null);
+  // Zerar a verificação em duas etapas de quem perdeu/trocou de celular.
+  const [zerando, setZerando] = useState<AdminInfo | null>(null);
+  const [zerado, setZerado] = useState<string | null>(null);
   const [pendente, setPendente] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [erroLista, setErroLista] = useState<string | null>(null);
@@ -52,6 +55,22 @@ export function ConfiguracoesClient({ adminsIniciais, lembretes }: { adminsInici
       router.refresh();
     } catch (e) {
       setErro(mensagemDeErro(e, "Não deu pra remover. Tenta de novo."));
+    } finally {
+      setPendente(false);
+    }
+  }
+
+  async function confirmarZerar() {
+    if (!zerando) return;
+    setPendente(true);
+    setErro(null);
+    try {
+      const r = await zerarVerificacaoAdmin(zerando.id);
+      if (!r.ok) return setErro(r.erro);
+      setZerado(zerando.nome);
+      setZerando(null);
+    } catch (e) {
+      setErro(mensagemDeErro(e, "Não deu pra zerar. Tenta de novo."));
     } finally {
       setPendente(false);
     }
@@ -96,6 +115,19 @@ export function ConfiguracoesClient({ adminsIniciais, lembretes }: { adminsInici
                   Reenviar
                 </button>
               )}
+              {a.status === "ativo" && (
+                <button
+                  onClick={() => {
+                    setErro(null);
+                    setZerando(a);
+                  }}
+                  aria-label={`Zerar a verificação de ${a.nome} (celular novo)`}
+                  title="Celular novo: zerar a verificação"
+                  className="shrink-0 rounded-lg border border-line p-1.5 text-ink-soft hover:bg-cream hover:text-ink"
+                >
+                  <Smartphone size={14} />
+                </button>
+              )}
               <button onClick={() => setRemovendo(a)} aria-label={`Remover ${a.nome}`} className="shrink-0 rounded-lg border border-line p-1.5 text-ink-soft hover:bg-rose-50 hover:text-rose-600">
                 <Trash2 size={14} />
               </button>
@@ -125,8 +157,39 @@ export function ConfiguracoesClient({ adminsIniciais, lembretes }: { adminsInici
       {linkConvite && (
         <Modal onClose={() => setLinkConvite(null)}>
           <h3 className="mb-1 text-base font-semibold text-ink">Convite gerado</h3>
-          <p className="mb-3 text-sm text-ink-soft">Válido por 7 dias. Manda esse link pro novo admin (e-mail, WhatsApp, como preferir) — ele define a própria senha e já entra direto.</p>
+          <p className="mb-3 text-sm text-ink-soft">
+            Válido por 7 dias. Manda esse link pro novo admin (e-mail, WhatsApp, como preferir). Ele cria a própria senha e, em seguida, cadastra o
+            celular num aplicativo autenticador pelo QR code. A partir daí, cada entrada pede o código do celular.
+          </p>
           <LinkComBotaoCopiar link={linkConvite} />
+        </Modal>
+      )}
+
+      {zerando && (
+        <Modal onClose={() => !pendente && setZerando(null)}>
+          <h3 className="mb-1 text-base font-semibold text-ink">Zerar a verificação de {zerando.nome}?</h3>
+          <p className="mb-4 text-sm text-ink-soft">
+            Use quando a pessoa perdeu ou trocou de celular. No próximo login, depois da senha, ela vê o QR code de novo e cadastra o celular novo.
+          </p>
+          {erro && <p className="mb-3 text-sm text-rose-500">{erro}</p>}
+          <div className="flex gap-2">
+            <button onClick={() => setZerando(null)} disabled={pendente} className="flex-1 rounded-xl border border-line py-2.5 text-sm font-medium text-ink disabled:opacity-60">
+              Voltar
+            </button>
+            <button onClick={confirmarZerar} disabled={pendente} className="flex-1 rounded-xl bg-accent py-2.5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60">
+              {pendente ? "Zerando…" : "Zerar"}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {zerado && (
+        <Modal onClose={() => setZerado(null)}>
+          <h3 className="mb-1 text-base font-semibold text-ink">Pronto</h3>
+          <p className="mb-4 text-sm text-ink-soft">No próximo login, {zerado} vai cadastrar o celular novo pelo QR code.</p>
+          <button onClick={() => setZerado(null)} className="w-full rounded-xl border border-line py-2.5 text-sm font-medium text-ink">
+            Ok
+          </button>
         </Modal>
       )}
 

@@ -23,6 +23,7 @@
 // si, não um OTP.
 
 import { createClient } from "@/lib/supabase/server";
+import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { emailSinteticoDoTelefone } from "@/lib/telefone";
@@ -179,6 +180,7 @@ export async function removerAdmin(adminId: string): Promise<Resultado> {
 
   const { data: eu } = await supabase.from("profiles").select("id, role").eq("auth_user_id", user.id).maybeSingle();
   if (eu?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
+  if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
   if (eu.id === adminId) return { ok: false, erro: "Você não pode remover a própria conta por aqui." };
 
   const { count } = await supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "admin");
@@ -191,5 +193,33 @@ export async function removerAdmin(adminId: string): Promise<Resultado> {
   if (error) return { ok: false, erro: `Não deu pra remover: ${error.message}` };
 
   revalidatePath("/configuracoes");
+  return { ok: true };
+}
+
+/** Zera a verificação em duas etapas de OUTRO admin (2026-12-08) — pra
+ *  quando a pessoa perde ou troca de celular. No próximo login ela vê o QR
+ *  code de novo e cadastra o celular novo. Não dá pra zerar a própria: quem
+ *  perdeu o celular não consegue entrar pra fazer isso, e quem consegue
+ *  entrar não precisa. */
+export async function zerarVerificacaoAdmin(adminId: string): Promise<Resultado> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erro: "Sua sessão expirou — entre de novo." };
+  const { data: eu } = await supabase.from("profiles").select("id, role").eq("auth_user_id", user.id).maybeSingle();
+  if (eu?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
+  if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
+  if (eu.id === adminId) return { ok: false, erro: "Não dá pra zerar a sua própria verificação." };
+
+  const admin = createAdminClient();
+  const { data: alvo } = await admin.from("profiles").select("auth_user_id, role").eq("id", adminId).maybeSingle();
+  if (!alvo?.auth_user_id || alvo.role !== "admin") return { ok: false, erro: "Esse admin ainda não ativou a conta." };
+  const { data: fatores, error } = await admin.auth.admin.mfa.listFactors({ userId: alvo.auth_user_id });
+  if (error) return { ok: false, erro: `Não deu pra zerar: ${error.message}` };
+  for (const f of fatores.factors) {
+    const { error: e } = await admin.auth.admin.mfa.deleteFactor({ userId: alvo.auth_user_id, id: f.id });
+    if (e) return { ok: false, erro: `Não deu pra zerar: ${e.message}` };
+  }
   return { ok: true };
 }
