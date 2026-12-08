@@ -30,7 +30,7 @@ export function RenovarPacoteAluno({ podeRenovar }: { podeRenovar: boolean }) {
       {escolhendo && (
         <ModalRenovarPacote
           titulo="Renovar pacote"
-          explicacao="Seu pacote acabou. O novo começa a contar na próxima aula, e o pagamento fica pendente até o ateliê confirmar."
+          explicacao="Seu pacote acabou. O novo começa a contar na próxima aula, e o pagamento fica pendente até o atelier confirmar."
           onClose={() => setEscolhendo(false)}
           onConfirmar={async (tipo) => {
             const r = await renovarMeuPacote(tipo);

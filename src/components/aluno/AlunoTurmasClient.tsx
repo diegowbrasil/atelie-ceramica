@@ -131,7 +131,7 @@ export function AlunoTurmasClient({ turmas }: { turmas: TurmaParaAluno[] }) {
                     </button>
                   )}
                 </div>
-                {!t.souEuFixo && sol?.status === "pendente" && <p className="mt-2 text-xs text-ink-soft">Aguarde a confirmação do ateliê antes de ir.</p>}
+                {!t.souEuFixo && sol?.status === "pendente" && <p className="mt-2 text-xs text-ink-soft">Aguarde a confirmação do atelier antes de ir.</p>}
                 {!t.souEuFixo && sol?.status === "aprovada" && <p className="mt-2 text-xs text-ink-soft">Pode ir pra aula!</p>}
                 {!t.souEuFixo && sol?.status === "recusada" && <p className="mt-2 text-xs text-rose-500">Sua última solicitação foi recusada. Pode tentar de novo.</p>}
               </Card>
@@ -144,7 +144,7 @@ export function AlunoTurmasClient({ turmas }: { turmas: TurmaParaAluno[] }) {
           {!confirmandoTroca ? (
             <>
               <h3 className="mb-1 text-base font-semibold text-ink">Solicitar vaga — {modalTurma.dia}</h3>
-              <p className="mb-4 text-sm text-ink-soft">{modalTurma.hora}. O ateliê confirma sua vaga em breve.</p>
+              <p className="mb-4 text-sm text-ink-soft">{modalTurma.hora}. O atelier confirma sua vaga em breve.</p>
               <div className="space-y-2">
                 <button
                   disabled={processando}

@@ -123,7 +123,7 @@ export function AlunoDetalheClient({ alunoInicial, turmas }: Props) {
   }
   function enviarConviteWhatsApp() {
     if (!linkConvite) return;
-    const mensagem = `Oi ${aluno.nome.split(" ")[0]}! Agora você pode acompanhar suas aulas pelo app do ateliê. Cria sua senha aqui: ${linkConvite}`;
+    const mensagem = `Oi ${aluno.nome.split(" ")[0]}! Agora você pode acompanhar suas aulas pelo app do atelier. Cria sua senha aqui: ${linkConvite}`;
     window.open(linkWhatsApp(aluno.tel, mensagem), "_blank");
   }
   async function excluir() {

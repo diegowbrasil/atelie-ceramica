@@ -92,10 +92,10 @@ export function AlunoOficinasClient({ oficinas }: { oficinas: OficinaParaAluno[]
                         )}
                       </div>
                       {!minha.confirmado && (
-                        <p className="mb-2 text-xs text-ink-soft">O ateliê vai confirmar sua vaga em breve — a chave Pix aparece aqui assim que confirmar.</p>
+                        <p className="mb-2 text-xs text-ink-soft">O atelier vai confirmar sua vaga em breve — a chave Pix aparece aqui assim que confirmar.</p>
                       )}
                       {minha.confirmado && minha.pagamento === "pendente" && minha.comprovanteEnviado && (
-                        <p className="mb-2 text-xs text-ink-soft">Comprovante enviado — aguardando o ateliê confirmar o pagamento.</p>
+                        <p className="mb-2 text-xs text-ink-soft">Comprovante enviado — aguardando o atelier confirmar o pagamento.</p>
                       )}
                       <div className="mb-2 flex flex-wrap gap-1.5">
                         {ETAPAS_PECAS.map((e, i) => {

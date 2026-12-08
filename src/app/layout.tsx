@@ -9,7 +9,7 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin"], variable: "--font-plex-mono
 
 export const metadata: Metadata = {
   title: "MTCST",
-  description: "Gestão de turmas, oficinas e queimas do ateliê de cerâmica.",
+  description: "Gestão de turmas, oficinas e queimas do atelier de cerâmica.",
   manifest: "/manifest.json",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "MTCST" },
   // SVG estático em vez de gerado (next/og ImageResponse quebra no Windows

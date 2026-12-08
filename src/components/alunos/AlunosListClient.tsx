@@ -68,7 +68,7 @@ export function AlunosListClient({ alunosIniciais, turmas }: Props) {
       <div className="mb-5 flex items-start justify-between">
         <div>
           <h1 className="font-display text-2xl uppercase tracking-wide text-ink">Alunos</h1>
-          <p className="text-sm text-ink-soft">Cadastro e histórico dos alunos do ateliê.</p>
+          <p className="text-sm text-ink-soft">Cadastro e histórico dos alunos do atelier.</p>
         </div>
         <button onClick={() => setModal(true)} className="hidden rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white shadow-soft hover:bg-accent-hover sm:block">
           + Cadastrar aluno

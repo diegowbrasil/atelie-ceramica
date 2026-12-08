@@ -73,7 +73,7 @@ export async function aceitarConvite(token: string, senha: string): Promise<{ ok
     .maybeSingle();
   if (!perfil) return { ok: false, erro: "Convite inválido." };
   if (perfil.auth_user_id) return { ok: false, erro: "Essa conta já foi ativada — faça login normalmente." };
-  if (!perfil.convite_expira_em || new Date(perfil.convite_expira_em) < new Date()) return { ok: false, erro: "Esse link expirou — peça um convite novo no ateliê." };
+  if (!perfil.convite_expira_em || new Date(perfil.convite_expira_em) < new Date()) return { ok: false, erro: "Esse link expirou — peça um convite novo no atelier." };
 
   // Admin loga com e-mail de verdade (digitado na hora de convidar);
   // aluno loga com telefone por baixo de um e-mail sintético (a leva de
@@ -81,8 +81,8 @@ export async function aceitarConvite(token: string, senha: string): Promise<{ ok
   // arquivo). Mesmo convite/token pros dois papéis, só a origem do
   // e-mail muda.
   const ehAdmin = perfil.role === "admin";
-  if (ehAdmin && !perfil.email) return { ok: false, erro: "Esse cadastro não tem e-mail. Peça pro ateliê gerar o convite de novo." };
-  if (!ehAdmin && !perfil.telefone) return { ok: false, erro: "Esse cadastro não tem telefone. Peça pro ateliê adicionar antes de tentar de novo." };
+  if (ehAdmin && !perfil.email) return { ok: false, erro: "Esse cadastro não tem e-mail. Peça pro atelier gerar o convite de novo." };
+  if (!ehAdmin && !perfil.telefone) return { ok: false, erro: "Esse cadastro não tem telefone. Peça pro atelier adicionar antes de tentar de novo." };
   const emailLogin = ehAdmin ? perfil.email! : emailSinteticoDoTelefone(perfil.telefone!);
 
   const { data: novoUsuario, error: criarError } = await admin.auth.admin.createUser({

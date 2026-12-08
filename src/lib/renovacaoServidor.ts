@@ -40,7 +40,7 @@ export async function executarRenovacao(
 
   if (regras.bloquearComPendente) {
     const { count } = await db.from("pagamentos").select("id", { count: "exact", head: true }).eq("aluno_id", alunoId).eq("status", "pendente");
-    if ((count ?? 0) > 0) return { ok: false, erro: "Você tem um pagamento pendente. Assim que o ateliê confirmar, dá pra renovar." };
+    if ((count ?? 0) > 0) return { ok: false, erro: "Você tem um pagamento pendente. Assim que o atelier confirmar, dá pra renovar." };
   }
 
   // Trava contra clique duplo / duas abas: só segue quem conseguir

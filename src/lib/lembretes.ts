@@ -20,7 +20,7 @@ export const MODELOS: Record<"aula" | "oficina", { nome: string; corpo: string; 
     // de ir ou não"). Nome novo porque a Meta não reaproveita o nome de
     // um modelo excluído logo em seguida.
     nome: "lembrete_oficina_aviso",
-    corpo: "Olá, {{1}}. Lembrete da sua inscrição na oficina {{2}}, amanhã às {{3}}, no Ateliê MTCST (Av. Nossa Senhora de Fátima, 6-30).",
+    corpo: "Olá, {{1}}. Lembrete da sua inscrição na oficina {{2}}, amanhã às {{3}}, no Atelier MTCST (Av. Nossa Senhora de Fátima, 6-30).",
     botoes: null,
   },
 };

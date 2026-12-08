@@ -57,7 +57,7 @@ export function ModalComprovante({ pagamento, onClose, onEnviar }: Props) {
       {pixChave ? (
         <>
           <div className="mb-4 rounded-xl border border-line bg-cream p-3">
-            <p className="mb-1 text-xs font-medium text-ink-soft">Chave Pix do ateliê</p>
+            <p className="mb-1 text-xs font-medium text-ink-soft">Chave Pix do atelier</p>
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-sm font-medium text-ink">{pixChave}</span>
               <button
@@ -72,7 +72,7 @@ export function ModalComprovante({ pagamento, onClose, onEnviar }: Props) {
           <p className="mb-4 text-sm text-ink-soft">Depois de pagar, envie o comprovante para:</p>
         </>
       ) : (
-        <p className="mb-4 text-sm text-ink-soft">Chama o ateliê no WhatsApp pra combinar o pagamento. Depois é só mandar o comprovante na mesma conversa.</p>
+        <p className="mb-4 text-sm text-ink-soft">Chama o atelier no WhatsApp pra combinar o pagamento. Depois é só mandar o comprovante na mesma conversa.</p>
       )}
 
       <div className="flex gap-2">
@@ -84,7 +84,7 @@ export function ModalComprovante({ pagamento, onClose, onEnviar }: Props) {
           className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
         >
           <MessageCircle size={14} />
-          WhatsApp do ateliê
+          WhatsApp do atelier
         </button>
       </div>
     </Modal>

@@ -1,7 +1,7 @@
 {
   "name": "MTCST",
   "short_name": "MTCST",
-  "description": "Gestão de turmas, oficinas e queimas do ateliê de cerâmica.",
+  "description": "Gestão de turmas, oficinas e queimas do atelier de cerâmica.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#F2F2EB",

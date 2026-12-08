@@ -54,7 +54,7 @@ export function PrecosPixCard() {
           </p>
         )}
 
-        <label htmlFor="pix" className="mb-1 block text-xs font-medium text-ink-soft">Chave Pix do ateliê</label>
+        <label htmlFor="pix" className="mb-1 block text-xs font-medium text-ink-soft">Chave Pix do atelier</label>
         <input id="pix" value={pix} onChange={(e) => setPix(e.target.value)} placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" className={campo + " mb-1"} />
         <p className="mb-4 text-xs text-ink-soft">{pix.trim() ? "Aparece pro aluno com botão de copiar." : "Sem chave, o aluno é orientado a combinar o pagamento pelo WhatsApp."}</p>
 
