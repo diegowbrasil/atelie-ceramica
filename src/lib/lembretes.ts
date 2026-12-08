@@ -34,6 +34,11 @@ export function renderizarModelo(tipo: TipoLembrete, parametros: string[]): stri
   return MODELOS[tipo].corpo.replace(/\{\{(\d+)\}\}/g, (_, n: string) => parametros[Number(n) - 1] ?? "");
 }
 
+/** Quantos {{n}} o corpo do modelo tem. */
+export function quantidadeParametros(tipo: TipoLembrete): number {
+  return new Set(MODELOS[tipo].corpo.match(/\{\{\d+\}\}/g) ?? []).size;
+}
+
 /** A Meta recusa parâmetro vazio, com quebra de linha/tab ou com mais de
  *  4 espaços seguidos — `observacoes` da oficina vem de um textarea. */
 export function limparParametro(texto: string | null | undefined, padrao: string): string {

@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  MODELOS, PAYLOAD_BOTAO, DIA_NOME, horaEnvioAula, HORA_LEMBRETE_OFICINA, renderizarModelo, limparParametro, primeiroNome, diaDaSemana, somarDias, telefoneParaWhatsApp, type TipoLembrete,
+  MODELOS, PAYLOAD_BOTAO, DIA_NOME, quantidadeParametros, horaEnvioAula, HORA_LEMBRETE_OFICINA, renderizarModelo, limparParametro, primeiroNome, diaDaSemana, somarDias, telefoneParaWhatsApp, type TipoLembrete,
 } from "@/lib/lembretes";
 import type { LembretesModo } from "@/types/database";
 
@@ -181,7 +181,9 @@ export function enviarModeloWhatsApp(para: string, tipo: TipoLembrete, parametro
       name: MODELOS[tipo].nome,
       language: { code: "pt_BR" },
       components: [
-        { type: "body", parameters: parametros.map((text) => ({ type: "text", text })) },
+        // A Meta recusa o envio se a quantidade não bater com a do modelo
+        // aprovado — corta o que sobrar (o modelo da oficina já teve 4).
+        { type: "body", parameters: parametros.slice(0, quantidadeParametros(tipo)).map((text) => ({ type: "text", text })) },
         // Payload fixo em cada botão: o webhook reconhece a resposta sem
         // depender do texto do botão. Modelo sem botões (oficina) não
         // pode receber esses componentes, senão a Meta recusa o envio.

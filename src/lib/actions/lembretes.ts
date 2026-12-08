@@ -159,7 +159,7 @@ export async function enviarTesteAgora(): Promise<Resultado<{ resultados: { tipo
   const quem = primeiroNome(nome);
   const [aula, oficina] = await Promise.all([
     enviarModeloWhatsApp(destino, "aula", [quem, "terça", "18:30 às 20:30"]),
-    enviarModeloWhatsApp(destino, "oficina", [quem, "Kit Café da Manhã", "16:00", "Levar avental, toalha e muita criatividade!"]),
+    enviarModeloWhatsApp(destino, "oficina", [quem, "Kit Café da Manhã", "16:00"]),
   ]);
   return {
     ok: true,
