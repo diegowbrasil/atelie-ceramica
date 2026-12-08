@@ -24,6 +24,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
+import { alertarSeguranca } from "@/lib/alertasSeguranca";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { emailSinteticoDoTelefone } from "@/lib/telefone";
@@ -69,7 +70,7 @@ export async function aceitarConvite(token: string, senha: string): Promise<{ ok
   const admin = createAdminClient();
   const { data: perfil } = await admin
     .from("profiles")
-    .select("id, role, telefone, email, convite_expira_em, auth_user_id")
+    .select("id, nome, role, telefone, email, convite_expira_em, auth_user_id")
     .eq("convite_token", token)
     .maybeSingle();
   if (!perfil) return { ok: false, erro: "Convite inválido." };
@@ -98,6 +99,7 @@ export async function aceitarConvite(token: string, senha: string): Promise<{ ok
     .update({ auth_user_id: novoUsuario.user.id, convite_token: null, convite_expira_em: null })
     .eq("id", perfil.id);
   if (linkError) return { ok: false, erro: `Falha ao vincular conta: ${linkError.message}` };
+  if (ehAdmin) await alertarSeguranca({ titulo: "Novo admin ativou a conta", detalhes: [`Nome: ${perfil.nome}`, `E-mail: ${perfil.email}`] });
 
   // Assina a pessoa de verdade na mesma ida — `createClient()` (não o
   // admin) escreve os cookies de sessão certos porque roda dentro do
@@ -141,6 +143,13 @@ export async function convidarAdmin(dados: { nome: string; email: string }): Pro
     if (error) return { ok: false, erro: `Não deu pra convidar: ${error.message}` };
   }
 
+  // Alerta de segurança (2026-12-08): admin novo é acesso a tudo.
+  const {
+    data: { user: quemConvidou },
+  } = await supabase.auth.getUser();
+  const { data: eu } = quemConvidou ? await supabase.from("profiles").select("nome").eq("auth_user_id", quemConvidou.id).maybeSingle() : { data: null };
+  await alertarSeguranca({ titulo: "Novo admin convidado", quem: eu?.nome, detalhes: [`Nome: ${dados.nome}`, `E-mail: ${email}`, "O link do convite vale por 7 dias."] });
+
   revalidatePath("/configuracoes");
   return { ok: true, token };
 }
@@ -178,7 +187,7 @@ export async function removerAdmin(adminId: string): Promise<Resultado> {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erro: "Sua sessão expirou — entre de novo." };
 
-  const { data: eu } = await supabase.from("profiles").select("id, role").eq("auth_user_id", user.id).maybeSingle();
+  const { data: eu } = await supabase.from("profiles").select("id, role, nome").eq("auth_user_id", user.id).maybeSingle();
   if (eu?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
   if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
   if (eu.id === adminId) return { ok: false, erro: "Você não pode remover a própria conta por aqui." };
@@ -187,10 +196,11 @@ export async function removerAdmin(adminId: string): Promise<Resultado> {
   if ((count ?? 0) <= 1) return { ok: false, erro: "Esse é o único admin — não dá pra remover." };
 
   const admin = createAdminClient();
-  const { data: alvo } = await admin.from("profiles").select("auth_user_id").eq("id", adminId).maybeSingle();
+  const { data: alvo } = await admin.from("profiles").select("auth_user_id, nome, email").eq("id", adminId).maybeSingle();
   if (alvo?.auth_user_id) await admin.auth.admin.deleteUser(alvo.auth_user_id);
   const { error } = await admin.from("profiles").delete().eq("id", adminId);
   if (error) return { ok: false, erro: `Não deu pra remover: ${error.message}` };
+  await alertarSeguranca({ titulo: "Admin removido", quem: eu.nome, detalhes: [`Nome: ${alvo?.nome ?? "?"}`, `E-mail: ${alvo?.email ?? "-"}`] });
 
   revalidatePath("/configuracoes");
   return { ok: true };
@@ -207,13 +217,13 @@ export async function zerarVerificacaoAdmin(adminId: string): Promise<Resultado>
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erro: "Sua sessão expirou — entre de novo." };
-  const { data: eu } = await supabase.from("profiles").select("id, role").eq("auth_user_id", user.id).maybeSingle();
+  const { data: eu } = await supabase.from("profiles").select("id, role, nome").eq("auth_user_id", user.id).maybeSingle();
   if (eu?.role !== "admin") return { ok: false, erro: "Só admin pode fazer isso." };
   if (!(await duasEtapasOk(supabase))) return { ok: false, erro: ERRO_DUAS_ETAPAS };
   if (eu.id === adminId) return { ok: false, erro: "Não dá pra zerar a sua própria verificação." };
 
   const admin = createAdminClient();
-  const { data: alvo } = await admin.from("profiles").select("auth_user_id, role").eq("id", adminId).maybeSingle();
+  const { data: alvo } = await admin.from("profiles").select("auth_user_id, role, nome").eq("id", adminId).maybeSingle();
   if (!alvo?.auth_user_id || alvo.role !== "admin") return { ok: false, erro: "Esse admin ainda não ativou a conta." };
   const { data: fatores, error } = await admin.auth.admin.mfa.listFactors({ userId: alvo.auth_user_id });
   if (error) return { ok: false, erro: `Não deu pra zerar: ${error.message}` };
@@ -221,5 +231,10 @@ export async function zerarVerificacaoAdmin(adminId: string): Promise<Resultado>
     const { error: e } = await admin.auth.admin.mfa.deleteFactor({ userId: alvo.auth_user_id, id: f.id });
     if (e) return { ok: false, erro: `Não deu pra zerar: ${e.message}` };
   }
+  await alertarSeguranca({
+    titulo: "Verificação em duas etapas zerada",
+    quem: eu.nome,
+    detalhes: [`De: ${alvo.nome}`, "No próximo login essa pessoa cadastra um celular novo. Se ninguém pediu isso, entre no app e confira."],
+  });
   return { ok: true };
 }

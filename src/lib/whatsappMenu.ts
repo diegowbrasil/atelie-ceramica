@@ -4,6 +4,7 @@ import { formatarReais, type ConfigAtelie } from "@/lib/pacotes";
 import { hojeNoAtelie, horaNoAtelie } from "@/lib/lembretes";
 import { formatarData } from "@/lib/formatarData";
 import { ATELIE_WHATSAPP } from "@/lib/whatsapp";
+import { AVISO_RECEBEDOR_PIX_WHATSAPP } from "@/lib/antiGolpe";
 
 // Menu automático do número de avisos (2026-12-03, pedido do Diego: "igual
 // o da Mineração Terra Nova"). É resposta a quem escreveu primeiro, então
@@ -43,12 +44,13 @@ export function ehIdMenu(id: string | undefined): id is string {
   return !!id && IDS.has(id);
 }
 
-function lista(texto: string, titulo: string, opcoes: Opcao[]) {
+function lista(texto: string, titulo: string, opcoes: Opcao[], rodape?: string) {
   return {
     type: "interactive",
     interactive: {
       type: "list",
       body: { text: texto },
+      ...(rodape ? { footer: { text: rodape } } : {}),
       action: { button: "Ver opções", sections: [{ title: titulo, rows: opcoes }] },
     },
   };
@@ -64,7 +66,9 @@ export function mensagemMenu(agora: Date = new Date()) {
   return lista(
     `${saudacao}! Tudo bem? 🏺\n\nPode ficar à vontade pra perguntar sobre as aulas, as oficinas ou encomendar uma peça. Se você já é aluno(a), dá pra ver seu pacote também.\n\nToca em *Ver opções* que eu te mostro tudo.`,
     "Atendimento",
-    MENU_PRINCIPAL
+    MENU_PRINCIPAL,
+    // Contra golpe (2026-12-08). A Meta aceita até 60 caracteres aqui.
+    "🔒 Nunca pedimos senha nem código por mensagem"
   );
 }
 
@@ -136,7 +140,7 @@ async function iniciarPagamento(
 export async function respostaMenu(id: string, alunoId: string | null, telefone: string): Promise<RespostaMenu> {
   const admin = createAdminClient();
   const config = await getConfigAtelie();
-  const pix = config.pixChave ? `*Pix:* ${config.pixChave}` : "Pra pagar, fala com a Hanna que ela te passa o Pix.";
+  const pix = config.pixChave ? `*Pix:* ${config.pixChave}\n${AVISO_RECEBEDOR_PIX_WHATSAPP}` : "Pra pagar, fala com a Hanna que ela te passa o Pix.";
   const valoresAulas = `• Pacote de 4 aulas: ${formatarReais(config.precoPacote)}\n• Aula avulsa: ${formatarReais(config.precoAvulsa)}`;
 
   // Cada opção do menu principal já manda tudo numa mensagem só (2026-12-04,

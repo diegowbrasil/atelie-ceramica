@@ -1,5 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarTextoWhatsApp, enviarInterativoWhatsApp, baixarMidiaWhatsApp } from "@/lib/lembretesServidor";
+import { alertarSeguranca } from "@/lib/alertasSeguranca";
+import { formatarTelefoneBR } from "@/lib/lembretes";
 import { mensagemMenu, respostaMenu, ehIdMenu } from "@/lib/whatsappMenu";
 import { telefoneParaWhatsApp, primeiroNome, PAYLOAD_BOTAO, MODELOS } from "@/lib/lembretes";
 import { temaDaOpcao } from "@/lib/temasWhatsapp";
@@ -248,7 +250,25 @@ export async function processarEventoWhatsApp(evento: EventoWebhookWhatsApp): Pr
         .select("id", { count: "exact", head: true })
         .eq("telefone", m.from)
         .gte("enviada_em", new Date(Date.now() - JANELA_LIMITE_MS).toISOString());
-      if ((respondidasHaPouco ?? 0) >= LIMITE_RESPOSTAS) continue;
+      if ((respondidasHaPouco ?? 0) >= LIMITE_RESPOSTAS) {
+        // Conversa estranha (2026-12-08): avisa os admins uma vez a cada 6h.
+        await alertarSeguranca({
+          titulo: "Número mandando mensagens sem parar no WhatsApp",
+          naoRepetir: formatarTelefoneBR(m.from),
+          detalhes: [`Número: ${formatarTelefoneBR(m.from)}`, "As respostas automáticas pra ele foram pausadas por 10 minutos. As mensagens ficam em Conversas."],
+        });
+        continue;
+      }
+
+      // Link mandado por quem não é aluno: comum em golpe. Avisa os admins.
+      const textoRecebido = m.text?.body ?? "";
+      if (!alunoPorTelefone.get(chaveTelefone(m.from)) && /(https?:\/\/|www\.)\S+/i.test(textoRecebido)) {
+        await alertarSeguranca({
+          titulo: "Mensagem com link de um número desconhecido",
+          naoRepetir: formatarTelefoneBR(m.from),
+          detalhes: [`Número: ${formatarTelefoneBR(m.from)}`, `Mensagem: ${textoRecebido.slice(0, 500)}`, "Não abra o link. Veja a conversa em Conversas."],
+        });
+      }
 
       // Botão do lembrete: responde agradecendo (texto livre vale, a
       // pessoa acabou de escrever) e já conta como lida — não é dúvida

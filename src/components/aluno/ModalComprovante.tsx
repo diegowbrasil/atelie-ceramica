@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { abrirWhatsAppComprovante } from "@/lib/whatsapp";
 import { useConfigAtelie } from "@/components/ConfigAtelieProvider";
-import { Copy, Check, MessageCircle } from "lucide-react";
+import { Copy, Check, MessageCircle, ShieldAlert } from "lucide-react";
+import { AVISO_RECEBEDOR_PIX } from "@/lib/antiGolpe";
 
 // Fluxo pedido pelo Diego (2026-09-25, refeito 2026-09-29): clicar no
 // "Pendente" mostra o valor + chave Pix; aluno paga por fora do app (não
@@ -69,6 +70,11 @@ export function ModalComprovante({ pagamento, onClose, onEnviar }: Props) {
               </button>
             </div>
           </div>
+          {/* Contra golpe (2026-12-08, pedido do Diego). */}
+          <p className="mb-4 flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>{AVISO_RECEBEDOR_PIX}</span>
+          </p>
           <p className="mb-4 text-sm text-ink-soft">Depois de pagar, envie o comprovante para:</p>
         </>
       ) : (

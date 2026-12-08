@@ -4,6 +4,7 @@
 // de dados reais nunca informou valor, então isso saía "R$ null" antes).
 
 import { telefoneParaWhatsApp } from "@/lib/lembretes";
+import { RECEBEDORES_PIX } from "@/lib/antiGolpe";
 
 /** Link wa.me com o telefone só em dígitos e com 55 — o wa.me não entende
  *  "(14) 99999-9999" do jeito que está no cadastro (2026-12-03: os botões
@@ -18,7 +19,8 @@ export function linkWhatsApp(telefone: string | null | undefined, texto: string)
 // a mensagem sai sem ela em vez de mandar uma chave errada.
 export function mensagemCobranca(nome: string, valor: number | null, pixChave: string | null) {
   const pix = pixChave ? ` Segue a chave Pix: ${pixChave}` : "";
-  return `Oi ${nome.split(" ")[0]}! Vi que seu pacote de cerâmica foi finalizado 😊 Quer renovar?${pix}${valor != null ? ` — valor: R$ ${valor}` : ""}. Qualquer dúvida me chama por aqui!`;
+  const confira = pixChave ? ` Antes de confirmar o Pix, confira se quem recebe é ${RECEBEDORES_PIX}.` : "";
+  return `Oi ${nome.split(" ")[0]}! Vi que seu pacote de cerâmica foi finalizado 😊 Quer renovar?${pix}${valor != null ? ` — valor: R$ ${valor}` : ""}.${confira} Qualquer dúvida me chama por aqui!`;
 }
 
 export function abrirWhatsAppCobranca(telefone: string | null | undefined, nome: string, valor: number | null, pixChave: string | null) {
@@ -71,6 +73,7 @@ export function mensagemPacoteFechado(
   linhas.push("Pacote fechado! Vamos renovar?");
   linhas.push(`Pacote 4 aulas: ${reais(config.precoPacote)} · Aula avulsa: ${reais(config.precoAvulsa)}`);
   linhas.push(config.pixChave ? `Pix: ${config.pixChave}` : "Me chama aqui que te passo o Pix.");
+  if (config.pixChave) linhas.push(`Antes de confirmar, confira se quem recebe é ${RECEBEDORES_PIX}.`);
   if (config.pixChave) linhas.push("É só mandar o comprovante aqui que eu já renovo.");
   if (r.usaOApp) linhas.push('Se preferir, dá pra renovar pelo app também, em "Renovar pacote".');
   return linhas.join("\n");

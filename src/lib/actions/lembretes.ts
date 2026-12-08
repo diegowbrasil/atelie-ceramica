@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { duasEtapasOk, ERRO_DUAS_ETAPAS } from "@/lib/duasEtapas";
+import { alertarSeguranca } from "@/lib/alertasSeguranca";
 import { revalidatePath } from "next/cache";
 import { planejarLembretes, enviarModeloWhatsApp, whatsappConfigurado, statusNumeroWhatsApp, registrarNumeroWhatsApp, type LembretePlanejado, type StatusNumero } from "@/lib/lembretesServidor";
 import { primeiroNome, telefoneParaWhatsApp, formatarTelefoneBR, hojeNoAtelie } from "@/lib/lembretes";
@@ -129,16 +130,26 @@ export async function contarRespostasNaoLidas(): Promise<number> {
 }
 
 export async function salvarConfigLembretes(dados: { modo: LembretesModo; numeroTeste: string }): Promise<Resultado> {
-  const { supabase } = await exigirAdmin();
+  const { supabase, nome } = await exigirAdmin();
   const numero = dados.numeroTeste.trim();
   if (numero && !telefoneParaWhatsApp(numero)) return { ok: false, erro: "Número de teste inválido — use DDD + número, ex: (14) 99999-9999." };
   if (dados.modo === "teste" && !numero) return { ok: false, erro: "Pra usar o modo teste, cadastre antes o número de teste." };
 
+  const { data: antes } = await supabase.from("lembretes_config").select("modo, numero_teste").eq("id", 1).maybeSingle();
   const { error } = await supabase
     .from("lembretes_config")
     .update({ modo: dados.modo, numero_teste: numero || null, atualizado_em: new Date().toISOString() })
     .eq("id", 1);
   if (error) return { ok: false, erro: `Não deu pra salvar: ${error.message}` };
+  // Alerta (2026-12-08): ligar os lembretes manda mensagem pra todos os alunos.
+  const ROTULO = { desligado: "Desligado", teste: "Teste", ativo: "Ligado" } as const;
+  if (antes && (antes.modo !== dados.modo || (antes.numero_teste ?? "") !== numero)) {
+    await alertarSeguranca({
+      titulo: "Lembretes do WhatsApp alterados",
+      quem: nome,
+      detalhes: [`Modo: ${ROTULO[antes.modo as LembretesModo] ?? antes.modo} → ${ROTULO[dados.modo]}`, `Número de teste: ${antes.numero_teste ?? "-"} → ${numero || "-"}`],
+    });
+  }
   revalidatePath("/configuracoes");
   return { ok: true };
 }

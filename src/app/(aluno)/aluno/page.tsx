@@ -12,6 +12,8 @@ import { BadgePagamentoPendente } from "@/components/aluno/BadgePagamentoPendent
 import { RenovarPacoteAluno } from "@/components/aluno/RenovarPacoteAluno";
 import { FundoArgilaParallax } from "@/components/ui/FundoArgilaParallax";
 import { TURMA_LABEL_COR, type CorIdentidade } from "@/lib/alunos";
+import { HANNA_WHATSAPP_LEGIVEL, RECEBEDORES_PIX } from "@/lib/antiGolpe";
+import { ShieldAlert } from "lucide-react";
 
 const COR_HEX: Record<CorIdentidade, string> = {
   sienna: "rgb(var(--sienna))", ardosia: "rgb(var(--ardosia))", musgo: "rgb(var(--musgo))", cafe: "rgb(var(--cafe))", ocre: "rgb(var(--ocre))",
@@ -119,9 +121,24 @@ export default async function AlunoHomePage() {
         </Card>
       )}
 
-      <p className="text-center text-xs text-ink-soft">
-        Mais novidades chegando por aqui em breve.
-      </p>
+      {/* Contra golpe (2026-12-08, pedido do Diego): ninguém deve acreditar
+         em quem diz ser do atelier ou a Hanna por outro número. */}
+      <Card className="border border-amber-300 bg-amber-50/90 p-4 backdrop-blur-md">
+        <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-900">
+          <ShieldAlert size={16} aria-hidden="true" /> Cuidado com golpes
+        </p>
+        <ul className="space-y-1.5 text-xs leading-relaxed text-amber-900">
+          <li>
+            • O atelier só fala com você pelo WhatsApp da Hanna, <span className="font-semibold">{HANNA_WHATSAPP_LEGIVEL}</span>, e pelo número de avisos
+            (o mesmo que manda os lembretes das aulas).
+          </li>
+          <li>
+            • No Pix, confira quem recebe: só pague se aparecer <span className="font-semibold">{RECEBEDORES_PIX}</span>.
+          </li>
+          <li>• Nunca pedimos senha, código que chega por SMS ou dados de cartão.</li>
+          <li>• Recebeu algo estranho em nome do atelier? Não pague e fale com a Hanna antes.</li>
+        </ul>
+      </Card>
       </div>
     </div>
   );
